@@ -21,7 +21,7 @@ func (s *server) handleLivez(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, s.logger(), http.StatusOK, statusResponse{Status: "ok"})
 }
 
-// handleReadyz 查依赖，并按约定留一条审计日志。
+// handleReadyz 检查内嵌的前端入口，并按约定留一条审计日志。
 // 失败的具体原因只进日志，响应里只给一句通用文案。
 func (s *server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	if !s.readyTokenMatches(r) {

@@ -33,7 +33,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 - 头像做成二进制资源而不是 JSON 字段：base64 会把 483 KiB 撑成 645 KiB，还要让每个在途响应各持一块 `encoding/json` 的编码缓冲。拆开之后页面就是普通的 `<img src="/api/avatar">`，服务端只做一次 `http.ServeContent`（顺带白拿 Range 与 304）。
 - 两个接口各有各的缓存：`/api/profile` 的 ETag 覆盖名字与站点事实，`/api/avatar` 的 ETag 覆盖图片内容，都是 `Cache-Control: public, max-age=86400`；换图不会让档案缓存失效，改备案也不会让图片重下。
 - 语言协商：`?lang=` 优先，其次 `Accept-Language`（按 q 值），都不认识就用 `zh-cn`；两种语言标识固定为 `zh-cn` 与 `en-us`。
-- 错误响应统一为 `{"code": "…", "detail": "…"}`：`code` 是业务错误码（`NOT_FOUND` / `METHOD_NOT_ALLOWED` / `TOO_MANY_REQUESTS` / `UNAUTHORIZED` / `UNAVAILABLE` / `INTERNAL`），`detail` 按 `Accept-Language` 渲染；响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出。
+- 应用层错误响应统一为 `{"code": "…", "detail": "…"}`（`ServeContent` 自行产生的 304/206/412/416 例外）：`code` 是业务错误码（`NOT_FOUND` / `METHOD_NOT_ALLOWED` / `TOO_MANY_REQUESTS` / `UNAUTHORIZED` / `UNAVAILABLE` / `INTERNAL`），`detail` 按 `Accept-Language` 渲染；响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出。
 - 非 GET/HEAD 一律 405（带 `Allow: GET, HEAD`）；`/readyz` 的 token 不匹配 401（带 `WWW-Authenticate: Bearer`）；在途请求超过所属分组的上限时 503（带 `Retry-After`）；未就绪 503，原因只进日志。
 - 看起来像导航的路径（无扩展名）回退到 `index.html`；缺的静态资源与 `/api/` 下不存在的路径都是 404 JSON —— 老客户端不会拿到入口 HTML 当接口成功。
 - 前端产物只有占位（干净检出、本机只调接口）时：接口照常，页面 404、`/readyz` 503 —— 起不来的是页面，不是进程。
@@ -61,7 +61,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 ## 4. 安全模型
 
 - 应用不做 TLS、限流、鉴权，交给反代；只做输入上限与校验（请求体上限 1 MiB、在途请求上限、路径规范化后交给 `fs.FS`）。
-- 在途请求上限分成三组独立信号量：业务接口 `/api/*` 默认 `MAX_API_CONCURRENCY=128`，静态文件默认 `MAX_STATIC_CONCURRENCY=64`，`/readyz` 容量固定为 4（它要查依赖，但只给内部探针用）。三组槽位互不挤占——静态文件那 1.7 MB 的背景图刷起来，不会把接口和探针一起挤掉；反过来接口被打满，页面资源与探针照常出。
+- 在途请求上限分成三组独立信号量：业务接口 `/api/*` 默认 `MAX_API_CONCURRENCY=128`，静态文件默认 `MAX_STATIC_CONCURRENCY=64`，`/readyz` 容量固定为 4（它只检查内嵌前端入口，但只给内部探针用）。三组槽位互不挤占——静态文件那 1.7 MB 的背景图刷起来，不会把接口和探针一起挤掉；反过来接口被打满，页面资源与探针照常出。
 - 满了立刻 503 + `Retry-After`，不排队：排队只是把内存压力换成延迟，还会把连接堆在网关里。上限的意义是把「内存 ≈ 底噪 + 在途数 × 单响应开销」里的在途数变成常数：头像拆成二进制流之后单响应开销只剩几 KB 的拷贝缓冲，两组名额以内同时打满时的实测峰值约 33 MB，这就是 `Memory=64M` 与 `GOMEMLIMIT=48MiB` 的依据。
 - 预算没覆盖的是**连接数**：信号量管的是在途请求，不管连接，每条连接本身要 40–75 KB（压到 1024 条连接时实测 75–95 MB）。连接数限制按分工归反代。
 - `/livez` 不设闸：它只是个「进程还在」的廉价应答，必须恒 200；`/readyz` 有独立闸门，被打满时只影响它自己。

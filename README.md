@@ -59,7 +59,7 @@ curl -sD- -o /dev/null localhost:8080/api/avatar
 
 头像不塞进 JSON：base64 会把 483 KiB 撑成 645 KiB，还要在服务端多一次编码。分成二进制资源后，页面就是普通的 `<img src="/api/avatar">`，浏览器按图片缓存（ETag + `max-age=86400`），服务端只做一次 `ServeContent`（顺带白拿 Range 与 304）。
 
-错误响应统一是 `{"code": "…", "detail": "…"}`：`code` 是业务错误码，`detail` 按 `Accept-Language` 渲染，响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出去。语言标识固定为 `zh-cn` / `en-us`，前后端文案分别放在 `i18n/*.lang` 与 `frontend/i18n/*.lang`。所有响应默认带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` 与一条收紧的 `Content-Security-Policy`。
+应用层错误响应统一是 `{"code": "…", "detail": "…"}`（`ServeContent` 自行产生的 304/206/412/416 例外）：`code` 是业务错误码，`detail` 按 `Accept-Language` 渲染，响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出去。语言标识固定为 `zh-cn` / `en-us`，前后端文案分别放在 `i18n/*.lang` 与 `frontend/i18n/*.lang`。所有响应默认带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` 与一条收紧的 `Content-Security-Policy`。
 
 `SITE_ICP` 这类配置**不是构建期变量**：前端产物是静态的（Vite 只打包，不做环境替换），后端启动时读环境变量，页面运行时从 `/api/profile` 拿到 `site.icp` 再渲染到页脚。
 
@@ -74,7 +74,7 @@ podman run -e MY_NAME=Daveny -e AVATAR_FILE=/etc/dv-page/avatar.png -v ./avatar.
 | 变量名                   | 默认值                            | 说明                                          |
 | ------------------------ | --------------------------------- | --------------------------------------------- |
 | `HOST` / `PORT`          | `0.0.0.0` / `8080`                | 监听地址（必须是合法 IP）与端口（1–65535）     |
-| `MAX_API_CONCURRENCY`    | `128`                             | API（含 `/livez`、`/readyz`）在途上限          |
+| `MAX_API_CONCURRENCY`    | `128`                             | 业务接口 `/api/*` 在途上限（`/livez` 不设闸，`/readyz` 固定 4） |
 | `MAX_STATIC_CONCURRENCY` | `64`                              | 静态文件在途上限，与 API 使用独立槽位          |
 | `READYZ_TOKEN`           | 空                                | 非空时必须是 16–64 位字母 / 数字 / 下划线；Secret 放 `~/.env.dv-page` |
 | `TRUSTED_PROXIES`        | `127.0.0.1/32,::1/128`            | 可信反代段，决定是否采信 `X-Forwarded-For`    |
@@ -122,7 +122,7 @@ node ~/.dsh/skills/create-lite-go-web-app/scripts/shot.mjs --url http://127.0.0.
 | 启动 | 5–10 ms 到 `/livez` 可应答 |
 | 空闲 | RSS 7.7–8.0 MB（`VmHWM` = `VmRSS`） |
 | 峰值 RSS | `/api/profile`（134 B JSON）c=128 → 18.5 MB；`/api/avatar`（483 KB）c=32 → 16.2 MB、c=128 → 24.9 MB；1.7 MB 静态图 c=32 → 19.0 MB |
-| 页面级洪峰 | 头像 c=128 + 背景图 c=64 + 档案 c=32 同时打（名额以内）→ 峰值 **33 MB**，0 个 503；把并发抬到 512 / 256 / 128（越过两组名额）→ 峰值 **53 MB**，15900 个 503，槽位仍互不挤占 |
+| 页面级洪峰 | 头像 c=96 + 档案 c=32（API 名额 128 用满）+ 背景图 c=64（静态名额用满）同时打 → 峰值 **33 MB**，0 个 503；把并发抬到 512 / 256 / 128（越过两组名额）→ 峰值 **53 MB**，15900 个 503，槽位仍互不挤占 |
 | CPU | `/livez` 33 µs/请求；`/api/profile` 44 µs；`/api/avatar` 0.33 ms；`/readyz`（带审计日志）89 µs |
 | 单次访问流量 | 首访 2.24 MiB（背景图 1.77 MiB + 头像 483 KiB + JS 70 KiB + CSS 7.6 KiB）；24 h 内重访约 1 KB（`/api/profile` 与 `/api/avatar` 命中 ETag 回 304，`assets/` 是 immutable 长缓存） |
 
@@ -151,7 +151,7 @@ systemctl --user daemon-reload && systemctl --user start dv-page
 | `web.go`              | `go:embed frontend/dist`，把前端产物编进二进制             |
 | `api/`                | HTTP 层：路由、中间件、语言协商、探针、画像 / 站点接口、静态托管 |
 | `app/`                | 用例层：启动校验、加载头像、就绪判据                       |
-| `core/`               | 纯逻辑：画像与站点校验、头像读取、文件权限、恒定时间比较    |
+| `core/`               | 纯逻辑：画像与站点校验、头像读取、恒定时间比较              |
 | `httpx/`              | HTTP 小工具：JSON / 错误响应、真实客户端 IP                |
 | `i18n/`               | 后端语言文件（`*.lang`）与语言协商                         |
 | `builtin/`            | 随二进制发布的内置资源（默认头像）                         |

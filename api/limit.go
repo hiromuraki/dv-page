@@ -8,7 +8,7 @@ import (
 	"dv-page/httpx"
 )
 
-// /readyz 的闸门容量固定：它要查依赖（磁盘 / 数据库），但只给内部探针用，
+// /readyz 的闸门容量固定：它只检查内嵌的前端入口，但只给内部探针用，
 // 并发预期极低，所以不做成环境变量。
 const readyzConcurrency = 4
 

@@ -1,4 +1,4 @@
-// Package testenv 是测试脚手架：临时数据目录、最小前端产物、现成的路由。
+// Package testenv 是测试脚手架：假前端产物、内置头像、现成的路由。
 package testenv
 
 import (

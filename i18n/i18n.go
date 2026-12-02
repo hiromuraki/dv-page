@@ -56,6 +56,12 @@ func load(files fs.FS) map[Language]map[string]string {
 	if len(loaded) == 0 {
 		panic("no embedded language files")
 	}
+	// 缺一种语言不算「少文案」而是配置坏了：T 会原样返回键名，等于把键名端给用户。
+	for _, required := range []Language{Chinese, English} {
+		if _, ok := loaded[required]; !ok {
+			panic(fmt.Sprintf("missing embedded language file: %s%s", required, langExt))
+		}
+	}
 
 	return loaded
 }

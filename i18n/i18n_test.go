@@ -135,6 +135,8 @@ func TestLoad(t *testing.T) {
 
 	t.Run("keeps the file name as the language", func(t *testing.T) {
 		loaded := load(fstest.MapFS{
+			"zh-cn.lang":  {Data: []byte(`{"a.b": "chinese"}`)},
+			"en-us.lang":  {Data: []byte(`{"a.b": "english"}`)},
 			"x-test.lang": {Data: []byte(`{"a.b": "value"}`)},
 		})
 		if got := loaded[Language("x-test")]["a.b"]; got != "value" {
@@ -145,6 +147,13 @@ func TestLoad(t *testing.T) {
 	t.Run("ignores other files", func(t *testing.T) {
 		if recovered := panics(t, fstest.MapFS{"README.md": {Data: []byte("x")}}); recovered == nil {
 			t.Fatal("load() = nil panic, want a complaint about missing language files")
+		}
+	})
+
+	t.Run("refuses a missing required language", func(t *testing.T) {
+		recovered := panics(t, fstest.MapFS{"zh-cn.lang": {Data: []byte(`{"a.b": "value"}`)}})
+		if recovered == nil || !strings.Contains(fmt.Sprint(recovered), "missing embedded language file: en-us.lang") {
+			t.Fatalf("panic = %v, want a complaint about the missing language", recovered)
 		}
 	})
 
