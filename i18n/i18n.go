@@ -1,51 +1,77 @@
 package i18n
 
 import (
+	"embed"
+	"encoding/json"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 )
 
-// Language 是后端认可的两种语言；其它中文变体一律归到 zh-CN。
+// Language 是后端认可的两种语言；其它中文变体一律归到 zh-cn。
 type Language string
 
 const (
-	Chinese Language = "zh-CN"
-	English Language = "en"
+	Chinese Language = "zh-cn"
+	English Language = "en-us"
 
 	Default = Chinese
+
+	langExt = ".lang"
 )
 
-var messages = map[Language]map[string]string{
-	Chinese: {
-		"error.internal":           "服务器内部错误",
-		"error.method-not-allowed": "请求方法不被允许",
-		"error.not-found":          "资源不存在",
-		"error.too-many-requests":  "请求过多，请稍后重试",
-		"error.unauthorized":       "缺少或错误的凭据",
-		"error.unavailable":        "服务暂不可用",
-	},
-	English: {
-		"error.internal":           "internal server error",
-		"error.method-not-allowed": "request method not allowed",
-		"error.not-found":          "resource not found",
-		"error.too-many-requests":  "too many requests, please retry later",
-		"error.unauthorized":       "missing or invalid credentials",
-		"error.unavailable":        "service unavailable",
-	},
+//go:embed *.lang
+var langFiles embed.FS
+
+// messages 是内嵌 *.lang 解析出来的文案表，键为文件名去掉扩展名。
+var messages = load(langFiles)
+
+// load 在进程启动前把全部语言文件读进内存：内嵌文件坏了属于构建缺陷，当场 panic。
+func load(files fs.FS) map[Language]map[string]string {
+	entries, err := fs.ReadDir(files, ".")
+	if err != nil {
+		panic(fmt.Sprintf("read embedded language files: %v", err))
+	}
+
+	loaded := make(map[Language]map[string]string, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, langExt) {
+			continue
+		}
+
+		raw, err := fs.ReadFile(files, name)
+		if err != nil {
+			panic(fmt.Sprintf("read %s: %v", name, err))
+		}
+
+		var table map[string]string
+		if err := json.Unmarshal(raw, &table); err != nil {
+			panic(fmt.Sprintf("parse %s: %v", name, err))
+		}
+
+		loaded[Language(strings.TrimSuffix(name, langExt))] = table
+	}
+	if len(loaded) == 0 {
+		panic("no embedded language files")
+	}
+
+	return loaded
 }
 
-// T 渲染文案；未配置的键原样返回键名，漏配要能在响应里一眼看见，不做回退。
+// T 渲染文案，{0}、{1} 依次换成 args；未配置的键原样返回键名，漏配要能在响应里一眼看见。
 func T(lang Language, key string, args ...any) string {
 	text, ok := messages[lang][key]
 	if !ok {
 		return key
 	}
-	if len(args) == 0 {
-		return text
+
+	for index, arg := range args {
+		text = strings.ReplaceAll(text, "{"+strconv.Itoa(index)+"}", fmt.Sprint(arg))
 	}
 
-	return fmt.Sprintf(text, args...)
+	return text
 }
 
 // Parse 把 Accept-Language 或 lang 参数里的单个标签归一化。
@@ -67,7 +93,7 @@ func Negotiate(header string) Language {
 	best := Default
 	bestQuality := -1.0
 
-	for _, part := range strings.Split(header, ",") {
+	for part := range strings.SplitSeq(header, ",") {
 		tag, quality := splitQuality(part)
 		if tag == "" {
 			continue

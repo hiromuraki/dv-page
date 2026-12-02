@@ -76,7 +76,7 @@ func TestReadyzToken(t *testing.T) {
 		{name: "uppercase and digits are fine", value: "Your_Readyz_Token_2"},
 		{name: "too short", value: "short", wantErr: true},
 		{name: "punctuation refused", value: "your-readyz-token", wantErr: true},
-		{name: "too long", value: strings.Repeat("a", 129), wantErr: true},
+		{name: "too long", value: strings.Repeat("a", 65), wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -107,8 +107,8 @@ func TestListenAddress(t *testing.T) {
 		t.Setenv("PORT", "")
 
 		address, err := listenAddress()
-		if err != nil || address != "127.0.0.1:8080" {
-			t.Fatalf("listenAddress() = (%q, %v), want 127.0.0.1:8080", address, err)
+		if err != nil || address != "0.0.0.0:8080" {
+			t.Fatalf("listenAddress() = (%q, %v), want 0.0.0.0:8080", address, err)
 		}
 	})
 

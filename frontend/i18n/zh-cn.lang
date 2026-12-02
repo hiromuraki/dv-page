@@ -1,0 +1,10 @@
+{
+    "site.title": "{0} - 个人主页",
+    "hero.avatar-alt": "{0} 的头像",
+    "hero.scroll-hint": "向下滑动查看更多",
+    "record.label": "备案信息",
+    "record.copyright": "Copyright：© {0} {1}",
+    "language.name": "中文",
+    "language.switch-aria": "切换到英文",
+    "app.profile-error": "站点信息加载失败，请稍后重试。"
+}

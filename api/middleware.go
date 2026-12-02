@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"runtime/debug"
 	"time"
-
-	"dv-page/httpx"
 )
 
 // 输入上限：本应用没有请求体，留一个保守的天花板挡住意外的提交。
@@ -53,7 +51,7 @@ func (s *server) withRecover(next http.Handler) http.Handler {
 				"path", r.URL.Path,
 				"stack", string(debug.Stack()),
 			)
-			httpx.WriteError(w, s.logger(), http.StatusInternalServerError, negotiateLanguage(r), "error.internal")
+			s.fail(w, r, failInternal)
 		}()
 
 		next.ServeHTTP(w, r)

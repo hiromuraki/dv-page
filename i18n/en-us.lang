@@ -1,0 +1,8 @@
+{
+    "error.internal": "internal server error",
+    "error.method-not-allowed": "request method not allowed",
+    "error.not-found": "resource not found",
+    "error.too-many-requests": "too many requests, please retry later",
+    "error.unauthorized": "missing or invalid credentials",
+    "error.unavailable": "service unavailable"
+}

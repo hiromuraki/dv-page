@@ -1,0 +1,8 @@
+{
+    "error.internal": "服务器内部错误",
+    "error.method-not-allowed": "请求方法不被允许",
+    "error.not-found": "资源不存在",
+    "error.too-many-requests": "请求过多，请稍后重试",
+    "error.unauthorized": "缺少或错误的凭据",
+    "error.unavailable": "服务暂不可用"
+}

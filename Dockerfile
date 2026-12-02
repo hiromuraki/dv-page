@@ -1,10 +1,10 @@
 # ==========================================
 # 第一阶段：构建前端
 # ==========================================
-FROM --platform=$BUILDPLATFORM node:26.7.0-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine AS frontend
 
 # 与 frontend/package.json 的 packageManager、CI 里的 pnpm 版本保持一致
-RUN npm install -g pnpm@12.13.0
+RUN npm install -g pnpm@12.25.1
 
 WORKDIR /build/frontend
 
@@ -17,7 +17,7 @@ RUN pnpm build
 # ==========================================
 # 第二阶段：构建 Go 二进制
 # ==========================================
-FROM --platform=$BUILDPLATFORM golang:1.27.2-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -46,14 +46,15 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-w -s" -trimpath -o
 # ==========================================
 FROM alpine:3
 
-# Podman 会把 kube 的 httpGet 存活探针翻译成 `curl -f <url> || exit 1` 在容器里执行，
-# 镜像里没有 curl 探针就恒失败，容器会被反复判 unhealthy 后重启。
-RUN apk --no-cache add ca-certificates curl tzdata
+RUN apk --no-cache add ca-certificates tzdata
 
 WORKDIR /app
 
 # 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
 COPY --from=builder /build/app.bin .
+
+# 应用不写文件，以 nobody 运行即可；配合只读根文件系统与丢弃全部 capabilities 收口
+USER 65534:65534
 
 EXPOSE 8080
 

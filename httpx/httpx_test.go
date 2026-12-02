@@ -164,7 +164,7 @@ func TestClientIPWithoutPort(t *testing.T) {
 func TestWriteError(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
-	WriteError(recorder, discardLogger(), http.StatusNotFound, "en", "error.not-found")
+	WriteError(recorder, discardLogger(), http.StatusNotFound, "en-us", "NOT_FOUND", "error.not-found")
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusNotFound)
@@ -172,13 +172,15 @@ func TestWriteError(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/json") {
 		t.Fatalf("content type = %q, want json", contentType)
 	}
-	if body := recorder.Body.String(); !strings.Contains(body, `"detail":"resource not found"`) {
+	if body := recorder.Body.String(); !strings.Contains(body, `"code":"NOT_FOUND"`) {
+		t.Fatalf("body = %q, want the business code", body)
+	} else if !strings.Contains(body, `"detail":"resource not found"`) {
 		t.Fatalf("body = %q, want the rendered detail", body)
 	} else if strings.Contains(body, "error.not-found") {
 		t.Fatalf("body = %q, must not leak the copy key", body)
 	}
-	if got := recorder.Header().Get("Content-Language"); got != "en" {
-		t.Fatalf("content-language = %q, want %q", got, "en")
+	if got := recorder.Header().Get("Content-Language"); got != "en-us" {
+		t.Fatalf("content-language = %q, want %q", got, "en-us")
 	}
 	if got := recorder.Header().Get("Vary"); got != "Accept-Language" {
 		t.Fatalf("vary = %q, want %q", got, "Accept-Language")

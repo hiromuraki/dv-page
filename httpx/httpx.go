@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"dv-page/i18n"
@@ -21,8 +22,10 @@ func WriteJSON(w http.ResponseWriter, logger *slog.Logger, status int, payload a
 	}
 }
 
-// 错误响应体统一是 {"detail": "…"}，前端只读 detail。
-type detailBody struct {
+// 错误响应体统一是 {"code": "…", "detail": "…"}：code 是业务错误码，供前端分支；
+// detail 是已本地化的文案，前端只读它。
+type errorBody struct {
+	Code   string `json:"code"`
 	Detail string `json:"detail"`
 }
 
@@ -38,22 +41,23 @@ func WriteError(
 	logger *slog.Logger,
 	status int,
 	lang i18n.Language,
+	code string,
 	key string,
 	args ...any,
 ) {
 	if status >= http.StatusInternalServerError {
-		logger.Error("request failed", "status", status, "key", key)
+		logger.Error("request failed", "status", status, "code", code, "key", key)
 	}
 
 	SetLanguageHeaders(w, lang)
-	WriteJSON(w, logger, status, detailBody{Detail: i18n.T(lang, key, args...)})
+	WriteJSON(w, logger, status, errorBody{Code: code, Detail: i18n.T(lang, key, args...)})
 }
 
 // TrustedProxies 解析逗号分隔的 CIDR；裸 IP 按单机掩码补全。
 func TrustedProxies(spec string) ([]*net.IPNet, error) {
 	var networks []*net.IPNet
 
-	for _, item := range strings.Split(spec, ",") {
+	for item := range strings.SplitSeq(spec, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
@@ -93,8 +97,8 @@ func ClientIP(r *http.Request, trusted []*net.IPNet) string {
 	}
 
 	forwarded := forwardedFor(r.Header.Values("X-Forwarded-For"))
-	for index := len(forwarded) - 1; index >= 0; index-- {
-		candidate := net.ParseIP(forwarded[index])
+	for _, f := range slices.Backward(forwarded) {
+		candidate := net.ParseIP(f)
 		if candidate == nil || isTrusted(candidate, trusted) {
 			continue
 		}
@@ -128,7 +132,7 @@ func forwardedFor(values []string) []string {
 	var addresses []string
 
 	for _, value := range values {
-		for _, item := range strings.Split(value, ",") {
+		for item := range strings.SplitSeq(value, ",") {
 			if item = strings.TrimSpace(item); item != "" {
 				addresses = append(addresses, item)
 			}

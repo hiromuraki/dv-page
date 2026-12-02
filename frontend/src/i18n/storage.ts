@@ -17,10 +17,10 @@ export function detectBrowserLanguage(): Language {
   const candidates = navigator.languages ?? [navigator.language]
   for (const candidate of candidates) {
     if (candidate.toLowerCase().startsWith('zh')) {
-      return 'zh-CN'
+      return 'zh-cn'
     }
     if (candidate.toLowerCase().startsWith('en')) {
-      return 'en'
+      return 'en-us'
     }
   }
   return defaultLanguage

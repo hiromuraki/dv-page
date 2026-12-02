@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"path"
 	"strings"
-
-	"dv-page/httpx"
 )
 
 const indexFile = "index.html"
@@ -35,7 +33,7 @@ func (s *server) handleStatic(w http.ResponseWriter, r *http.Request) {
 
 	// /api/ 下不给 SPA 回退：老客户端会拿着入口 HTML 当接口成功（200 + HTML）。
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		httpx.WriteError(w, s.logger(), http.StatusNotFound, negotiateLanguage(r), "error.not-found")
+		s.fail(w, r, failNotFound)
 		return
 	}
 
@@ -45,20 +43,20 @@ func (s *server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteError(w, s.logger(), http.StatusNotFound, negotiateLanguage(r), "error.not-found")
+	s.fail(w, r, failNotFound)
 }
 
 func (s *server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	file, err := s.opts.Assets.Open(indexFile)
 	if err != nil {
 		// 只可能是构建没产出入口文件（例如本机用占位 dist 跑接口），按缺资源处理。
-		httpx.WriteError(w, s.logger(), http.StatusNotFound, negotiateLanguage(r), "error.not-found")
+		s.fail(w, r, failNotFound)
 		return
 	}
 	defer file.Close()
 
 	if !s.serveFile(w, r, indexFile, file) {
-		httpx.WriteError(w, s.logger(), http.StatusInternalServerError, negotiateLanguage(r), "error.internal")
+		s.fail(w, r, failInternal)
 	}
 }
 

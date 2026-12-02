@@ -73,5 +73,5 @@ func (s *server) logger() *slog.Logger {
 // handleMethodNotAllowed 是那些「路径对、方法不对」的回退：Go 的 GET 模式同时接受 HEAD。
 func (s *server) handleMethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Allow", "GET, HEAD")
-	httpx.WriteError(w, s.logger(), http.StatusMethodNotAllowed, negotiateLanguage(r), "error.method-not-allowed")
+	s.fail(w, r, failMethodNotAllowed)
 }

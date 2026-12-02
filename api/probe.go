@@ -24,19 +24,17 @@ func (s *server) handleLivez(w http.ResponseWriter, r *http.Request) {
 // handleReadyz 查依赖，并按约定留一条审计日志。
 // 失败的具体原因只进日志，响应里只给一句通用文案。
 func (s *server) handleReadyz(w http.ResponseWriter, r *http.Request) {
-	lang := negotiateLanguage(r)
-
 	if !s.readyTokenMatches(r) {
 		s.logReadyz(r, http.StatusUnauthorized, "token mismatch")
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		httpx.WriteError(w, s.logger(), http.StatusUnauthorized, lang, "error.unauthorized")
+		s.fail(w, r, failUnauthorized)
 
 		return
 	}
 
 	if err := s.opts.App.Ready(); err != nil {
 		s.logReadyz(r, http.StatusServiceUnavailable, err.Error())
-		httpx.WriteError(w, s.logger(), http.StatusServiceUnavailable, lang, "error.unavailable")
+		s.fail(w, r, failUnavailable)
 
 		return
 	}

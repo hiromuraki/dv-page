@@ -14,7 +14,7 @@ defineProps<{
   <footer class="record-bar" :aria-label="t(lang, 'record.label')">
     <a :href="icpUrl" target="_blank" rel="noreferrer">{{ icp }}</a>
     <span class="record-item">
-      {{ t(lang, 'record.copyright', { year: copyrightYear, name: copyrightHolder }) }}
+      {{ t(lang, 'record.copyright', [copyrightYear, copyrightHolder]) }}
     </span>
   </footer>
 </template>

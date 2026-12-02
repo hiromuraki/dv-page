@@ -1,6 +1,12 @@
 package i18n
 
-import "testing"
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
 
 // 每种语言都必须有同一套键：漏一列就是缺文案，靠这个用例钉住。
 func TestMessagesCoverEveryLanguage(t *testing.T) {
@@ -32,8 +38,8 @@ func TestMessagesCoverEveryLanguage(t *testing.T) {
 
 func TestT(t *testing.T) {
 	// 现有文案表没有占位符，用两个临时键把「键 + 参数」的约定钉住。
-	messages[Chinese]["test.placeholder"] = "未就绪：%s"
-	messages[English]["test.placeholder"] = "not ready: %s"
+	messages[Chinese]["test.placeholder"] = "未就绪：{0}"
+	messages[English]["test.placeholder"] = "not ready: {0}"
 	t.Cleanup(func() {
 		delete(messages[Chinese], "test.placeholder")
 		delete(messages[English], "test.placeholder")
@@ -115,4 +121,37 @@ func TestNegotiate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// load 只在启动时跑一次：内嵌文件缺了或坏了属于构建缺陷，必须当场炸，而不是带病运行。
+func TestLoad(t *testing.T) {
+	panics := func(t *testing.T, files fs.FS) (recovered any) {
+		t.Helper()
+		defer func() { recovered = recover() }()
+		load(files)
+
+		return nil
+	}
+
+	t.Run("keeps the file name as the language", func(t *testing.T) {
+		loaded := load(fstest.MapFS{
+			"x-test.lang": {Data: []byte(`{"a.b": "value"}`)},
+		})
+		if got := loaded[Language("x-test")]["a.b"]; got != "value" {
+			t.Fatalf("loaded = %v, want the parsed table", loaded)
+		}
+	})
+
+	t.Run("ignores other files", func(t *testing.T) {
+		if recovered := panics(t, fstest.MapFS{"README.md": {Data: []byte("x")}}); recovered == nil {
+			t.Fatal("load() = nil panic, want a complaint about missing language files")
+		}
+	})
+
+	t.Run("refuses broken json", func(t *testing.T) {
+		recovered := panics(t, fstest.MapFS{"en-us.lang": {Data: []byte("{")}})
+		if recovered == nil || !strings.Contains(fmt.Sprint(recovered), "parse en-us.lang") {
+			t.Fatalf("panic = %v, want a parse complaint naming the file", recovered)
+		}
+	})
 }

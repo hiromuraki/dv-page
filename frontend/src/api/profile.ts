@@ -16,6 +16,31 @@ export interface Profile {
   lang: Language
 }
 
+/** 接口失败时带上服务端已本地化的 detail；拿不到就让调用方用本地兜底文案。 */
+export class ProfileError extends Error {
+  readonly detail: string | undefined
+
+  constructor(status: number, detail: string | undefined) {
+    super(`GET /api/profile responded ${status}`)
+    this.detail = detail
+  }
+}
+
+async function errorDetail(response: Response): Promise<string | undefined> {
+  try {
+    const payload: unknown = await response.json()
+    if (typeof payload !== 'object' || payload === null) {
+      return undefined
+    }
+
+    const { detail } = payload as Record<string, unknown>
+    return typeof detail === 'string' && detail !== '' ? detail : undefined
+  } catch {
+    // 错误体不一定是 JSON（例如被反代拦下），这里没有可用的 detail。
+    return undefined
+  }
+}
+
 function parseSiteInfo(payload: unknown): SiteInfo {
   if (typeof payload !== 'object' || payload === null) {
     throw new Error('profile.site is not an object')
@@ -61,7 +86,7 @@ export async function fetchProfile(preferred: Language | null): Promise<Profile>
     headers: { accept: 'application/json' },
   })
   if (!response.ok) {
-    throw new Error(`GET /api/profile responded ${response.status}`)
+    throw new ProfileError(response.status, await errorDetail(response))
   }
 
   return parseProfile(await response.json())

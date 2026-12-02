@@ -45,7 +45,7 @@ onMounted(() => {
         <img
           ref="avatar"
           :src="avatarPath"
-          :alt="t(lang, 'hero.avatar-alt', { name })"
+          :alt="t(lang, 'hero.avatar-alt', [name])"
           class="avatar avatar-image"
         />
       </div>

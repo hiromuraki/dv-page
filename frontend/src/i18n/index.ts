@@ -1,52 +1,54 @@
-export type Language = 'zh-CN' | 'en'
+import enUsRaw from '../../i18n/en-us.lang?raw'
+import zhCnRaw from '../../i18n/zh-cn.lang?raw'
 
-export const languages: readonly Language[] = ['zh-CN', 'en']
+export type Language = 'zh-cn' | 'en-us'
 
-export const defaultLanguage: Language = 'zh-CN'
+export const languages: readonly Language[] = ['zh-cn', 'en-us']
 
-// 中文表是基准：键集合从它派生，英文表少一条或写错一条都过不了 typecheck。
-const zhCN = {
-  'site.title': '{name} - 个人主页',
-  'hero.avatar-alt': '{name} 的头像',
-  'hero.scroll-hint': '向下滑动查看更多',
-  'record.label': '备案信息',
-  'record.copyright': 'Copyright：© {year} {name}',
-  // 按钮显示的是「当前语言」，不是「会切到什么语言」
-  'language.name': '中文',
-  'language.switch-aria': '切换到英文',
-  'app.profile-error': '站点信息加载失败，请稍后重试。',
-} as const
+export const defaultLanguage: Language = 'zh-cn'
 
-export type MessageKey = keyof typeof zhCN
+// 文案的唯一事实来源是 frontend/i18n/*.lang；JSON 给不出键的字面量类型，所以键按字符串处理，
+// 漏配由下面的一致性检查与「未知键原样返回」来暴露。
+export type MessageKey = string
 
-const tables: Record<Language, Record<MessageKey, string>> = {
-  'zh-CN': zhCN,
-  en: {
-    'site.title': '{name} - Homepage',
-    'hero.avatar-alt': 'Avatar of {name}',
-    'hero.scroll-hint': 'Scroll for more',
-    'record.label': 'Filing information',
-    'record.copyright': 'Copyright © {year} {name}',
-    'language.name': 'English',
-    'language.switch-aria': 'Switch to Chinese',
-    'app.profile-error': 'Failed to load the site profile, please retry later.',
-  },
+function parseTable(raw: string, name: string): Record<string, string> {
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${name} is not a json object`)
+  }
+
+  return parsed as Record<string, string>
 }
 
-export type TextArgs = Record<string, string | number>
+const tables: Record<Language, Record<string, string>> = {
+  'zh-cn': parseTable(zhCnRaw, 'zh-cn.lang'),
+  'en-us': parseTable(enUsRaw, 'en-us.lang'),
+}
+
+const baseKeys = Object.keys(tables['zh-cn'])
+const missing = [
+  ...baseKeys.filter((key) => !(key in tables['en-us'])),
+  ...Object.keys(tables['en-us']).filter((key) => !(key in tables['zh-cn'])),
+]
+if (missing.length > 0) {
+  throw new Error(`language files disagree on keys: ${missing.join(', ')}`)
+}
+
+export type TextArgs = readonly (string | number)[]
 
 export function isLanguage(value: unknown): value is Language {
-  return value === 'zh-CN' || value === 'en'
+  return value === 'zh-cn' || value === 'en-us'
 }
 
 export function otherLanguage(lang: Language): Language {
-  return lang === 'zh-CN' ? 'en' : 'zh-CN'
+  return lang === 'zh-cn' ? 'en-us' : 'zh-cn'
 }
 
 /** 未配置的键原样返回键名：漏配要能在界面上一眼看见，不做回退。 */
-export function t(lang: Language, key: MessageKey, args: TextArgs = {}): string {
+export function t(lang: Language, key: MessageKey, args: TextArgs = []): string {
   const template = tables[lang][key] ?? key
-  return template.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
-    name in args ? String(args[name]) : placeholder,
-  )
+  return template.replace(/\{(\d+)\}/g, (placeholder, index: string) => {
+    const value = args[Number(index)]
+    return value === undefined ? placeholder : String(value)
+  })
 }

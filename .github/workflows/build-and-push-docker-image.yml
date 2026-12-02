@@ -5,10 +5,10 @@ on:
         branches:
             - main
         paths-ignore:
+            - "AGENTS.md"
             - "DESIGN.md"
             - "justfile"
-            - "k8s.dv-page.yaml"
-            - "dv-page.kube"
+            - "dv-page.container"
             - "LICENSE"
             - "README.md"
             - "docs/**"
@@ -55,12 +55,12 @@ jobs:
             - name: Set up pnpm
               uses: pnpm/action-setup@v6
               with:
-                  version: 12.13.0
+                  version: 12.25.1
 
             - name: Set up Node
               uses: actions/setup-node@v7
               with:
-                  node-version: 26.7.0
+                  node-version: 26.14.0
                   cache: pnpm
                   cache-dependency-path: frontend/pnpm-lock.yaml
 
@@ -106,7 +106,7 @@ jobs:
                   username: ${{ secrets.ALIYUN_REGISTRY_USER }}
                   password: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
 
-            # 获取当前日期 (yyyy-MM-dd) 并强制用户名小写
+            # 获取当前日期 (yyyy-MM-dd) 并强制仓库所有者名小写
             - name: Prepare Image Tags
               id: prep
               run: |

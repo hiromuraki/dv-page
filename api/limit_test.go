@@ -80,6 +80,9 @@ func TestLimiterRejectsWhenSaturated(t *testing.T) {
 		t.Fatal("Retry-After header is missing")
 	}
 	body := recorder.Body.String()
+	if !strings.Contains(body, `"code":"TOO_MANY_REQUESTS"`) {
+		t.Fatalf("body = %q, want the business code", body)
+	}
 	if !strings.Contains(body, `"detail":"too many requests`) {
 		t.Fatalf("body = %q, want the localized detail", body)
 	}
@@ -97,7 +100,7 @@ func TestLimiterReturnsItsSlot(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	limited := newLimiter(1, testLogger()).wrap(handler)
 
-	for attempt := 0; attempt < 200; attempt++ {
+	for attempt := range 200 {
 		if code := status(t, limited, "/api/profile"); code != http.StatusOK {
 			t.Fatalf("request %d status = %d, want %d (slot leaked?)", attempt, code, http.StatusOK)
 		}
@@ -199,7 +202,7 @@ func TestReadyzHasItsOwnGate(t *testing.T) {
 		newLimiter(8, testLogger()), newLimiter(8, testLogger()), newLimiter(readyzConcurrency, testLogger()), handler)
 
 	occupiers := make([]<-chan int, 0, readyzConcurrency)
-	for i := 0; i < readyzConcurrency; i++ {
+	for range readyzConcurrency {
 		occupiers = append(occupiers, start(limited, readyzPath))
 		waitArrived(t, arrived)
 	}

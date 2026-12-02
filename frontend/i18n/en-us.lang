@@ -1,0 +1,10 @@
+{
+    "site.title": "{0} - Homepage",
+    "hero.avatar-alt": "Avatar of {0}",
+    "hero.scroll-hint": "Scroll for more",
+    "record.label": "Filing information",
+    "record.copyright": "Copyright © {0} {1}",
+    "language.name": "English",
+    "language.switch-aria": "Switch to Chinese",
+    "app.profile-error": "Failed to load the site profile, please retry later."
+}

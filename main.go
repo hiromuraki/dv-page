@@ -215,7 +215,7 @@ func loadTimezone(name string) (*time.Location, error) {
 }
 
 func listenAddress() (string, error) {
-	host := env("HOST", "127.0.0.1")
+	host := env("HOST", "0.0.0.0")
 	if net.ParseIP(host) == nil {
 		return "", fmt.Errorf("env HOST must be an ip address, got %q", host)
 	}
@@ -228,9 +228,9 @@ func listenAddress() (string, error) {
 	return net.JoinHostPort(host, strconv.Itoa(port)), nil
 }
 
-var readyzTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_]{16,128}$`)
+var readyzTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_]{16,64}$`)
 
-// readyzToken 为空表示 /readyz 不设门槛；设了就必须是 16–128 位的字母、数字或下划线。
+// readyzToken 为空表示 /readyz 不设门槛；设了就必须是 16–64 位的字母、数字或下划线。
 // 读进内存后立刻从进程环境里抹掉，免得子进程把这份凭据继承走。
 func readyzToken() (string, error) {
 	token := os.Getenv("READYZ_TOKEN")
@@ -240,7 +240,7 @@ func readyzToken() (string, error) {
 		return "", nil
 	}
 	if !readyzTokenPattern.MatchString(token) {
-		return "", errors.New("env READYZ_TOKEN must be 16-128 characters of letters, digits or underscore")
+		return "", errors.New("env READYZ_TOKEN must be 16-64 characters of letters, digits or underscore")
 	}
 
 	return token, nil

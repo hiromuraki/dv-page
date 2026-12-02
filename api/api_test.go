@@ -25,7 +25,8 @@ type profilePayload struct {
 	Lang string      `json:"lang"`
 }
 
-type detailPayload struct {
+type errorPayload struct {
+	Code   string `json:"code"`
 	Detail string `json:"detail"`
 }
 
@@ -56,11 +57,11 @@ func TestProfileEndpoint(t *testing.T) {
 		accept   string
 		wantLang string
 	}{
-		{name: "default language", target: "/api/profile", wantLang: "zh-CN"},
-		{name: "accept language english", target: "/api/profile", accept: "en-US,en;q=0.9", wantLang: "en"},
-		{name: "accept language chinese", target: "/api/profile", accept: "zh-CN,zh;q=0.9", wantLang: "zh-CN"},
-		{name: "query wins over header", target: "/api/profile?lang=en", accept: "zh-CN", wantLang: "en"},
-		{name: "unsupported query falls back", target: "/api/profile?lang=fr", accept: "en", wantLang: "en"},
+		{name: "default language", target: "/api/profile", wantLang: "zh-cn"},
+		{name: "accept language english", target: "/api/profile", accept: "en-US,en;q=0.9", wantLang: "en-us"},
+		{name: "accept language chinese", target: "/api/profile", accept: "zh-CN,zh;q=0.9", wantLang: "zh-cn"},
+		{name: "query wins over header", target: "/api/profile?lang=en", accept: "zh-CN", wantLang: "en-us"},
+		{name: "unsupported query falls back", target: "/api/profile?lang=fr", accept: "en", wantLang: "en-us"},
 	}
 
 	for _, tt := range tests {
@@ -154,8 +155,8 @@ func TestProfileEndpointRejectsOtherMethods(t *testing.T) {
 	if allow := recorder.Header().Get("Allow"); allow != "GET, HEAD" {
 		t.Fatalf("allow = %q, want %q", allow, "GET, HEAD")
 	}
-	if payload := decode[detailPayload](t, recorder); payload.Detail == "" {
-		t.Fatal("405 body has no detail")
+	if payload := decode[errorPayload](t, recorder); payload.Code != "METHOD_NOT_ALLOWED" || payload.Detail == "" {
+		t.Fatalf("405 body = %+v, want the business code and the detail", payload)
 	}
 }
 
@@ -227,9 +228,9 @@ func TestReadyz(t *testing.T) {
 			t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
 		}
 
-		payload := decode[detailPayload](t, recorder)
-		if payload.Detail != "service unavailable" {
-			t.Fatalf("detail = %q, want the generic unavailable message", payload.Detail)
+		payload := decode[errorPayload](t, recorder)
+		if payload.Code != "UNAVAILABLE" || payload.Detail != "service unavailable" {
+			t.Fatalf("payload = %+v, want the generic unavailable message", payload)
 		}
 		if body := recorder.Body.String(); strings.Contains(body, "index.html") {
 			t.Fatalf("body = %q, must not leak the readiness detail", body)
@@ -359,7 +360,7 @@ func TestAccessLog(t *testing.T) {
 		}
 
 		line := logged.String()
-		for _, want := range []string{`"client_ip":"192.0.2.1"`, `"status":200`, `"path":"/api/profile"`, `"method":"GET"`, `"lang":"zh-CN"`} {
+		for _, want := range []string{`"client_ip":"192.0.2.1"`, `"status":200`, `"path":"/api/profile"`, `"method":"GET"`, `"lang":"zh-cn"`} {
 			if !strings.Contains(line, want) {
 				t.Fatalf("log = %q, want it to contain %q", line, want)
 			}
@@ -502,8 +503,8 @@ func TestLanguageHeaders(t *testing.T) {
 		request.Header.Set("Accept-Language", "en")
 
 		recorder := do(handler, request)
-		if got := recorder.Header().Get("Content-Language"); got != "en" {
-			t.Fatalf("content-language = %q, want %q", got, "en")
+		if got := recorder.Header().Get("Content-Language"); got != "en-us" {
+			t.Fatalf("content-language = %q, want %q", got, "en-us")
 		}
 		if got := recorder.Header().Get("Vary"); got != "Accept-Language" {
 			t.Fatalf("vary = %q, want %q", got, "Accept-Language")
@@ -515,8 +516,8 @@ func TestLanguageHeaders(t *testing.T) {
 		request.Header.Set("Accept-Language", "en")
 
 		recorder := do(handler, request)
-		if got := recorder.Header().Get("Content-Language"); got != "en" {
-			t.Fatalf("content-language = %q, want %q", got, "en")
+		if got := recorder.Header().Get("Content-Language"); got != "en-us" {
+			t.Fatalf("content-language = %q, want %q", got, "en-us")
 		}
 		if got := recorder.Header().Get("Vary"); got != "Accept-Language" {
 			t.Fatalf("vary = %q, want %q", got, "Accept-Language")

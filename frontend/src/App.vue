@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { fetchProfile, type Profile } from './api/profile'
+import { fetchProfile, ProfileError, type Profile } from './api/profile'
 import DetailsSection from './components/DetailsSection.vue'
 import HeroSection from './components/HeroSection.vue'
 import { prefersReducedMotion } from './composables/useHeroSequence'
@@ -10,7 +10,7 @@ import { otherLanguage, t, type Language } from './i18n'
 import { detectBrowserLanguage, readStoredLanguage, storeLanguage } from './i18n/storage'
 
 const profile = ref<Profile | null>(null)
-const loadFailed = ref(false)
+const loadFailed = ref<string | null>(null)
 /** 用户选过的语言优先；没选过则先按浏览器猜，拿到接口结果后再以服务端协商为准。 */
 const lang = ref<Language>(readStoredLanguage() ?? detectBrowserLanguage())
 
@@ -27,7 +27,7 @@ watch(
   () => {
     document.documentElement.lang = lang.value
     if (profile.value) {
-      document.title = t(lang.value, 'site.title', { name: profile.value.name })
+      document.title = t(lang.value, 'site.title', [profile.value.name])
     }
   },
   { immediate: true },
@@ -54,7 +54,10 @@ onMounted(async () => {
       lang.value = fetched.lang
     }
   } catch (error) {
-    loadFailed.value = true
+    loadFailed.value =
+      error instanceof ProfileError
+        ? (error.detail ?? t(lang.value, 'app.profile-error'))
+        : t(lang.value, 'app.profile-error')
     console.error(error)
   }
 })
@@ -80,7 +83,7 @@ onMounted(async () => {
         :lang="lang"
       />
     </template>
-    <p v-else-if="loadFailed" class="profile-error">{{ t(lang, 'app.profile-error') }}</p>
+    <p v-else-if="loadFailed" class="profile-error">{{ loadFailed }}</p>
   </main>
 </template>
 

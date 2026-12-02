@@ -16,7 +16,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 - 两种语言名叠在同一格 grid 里、只显示当前那份，所以按钮宽度按最长的那份定死（桌面 100.39px、移动 91.84px），行高也取字号本身：切换语言时按钮的宽高与位置零抖动。
 - 切屏有约 0.9s 过渡锁，避免连续滚动跳过一整屏。
 - `prefers-reduced-motion: reduce` 时关掉全部动画与过渡，直接给出终态。
-- 页面文案（标题、头像 alt、提示语、语言按钮、备案条）走前端 i18n 表，不硬编码；名字、备案与版权年份来自 `/api/profile`，头像来自 `/api/avatar`。
+- 页面文案（标题、头像 alt、提示语、语言按钮、备案条）走前端语言文件 `frontend/i18n/*.lang`，不硬编码；名字、备案与版权年份来自 `/api/profile`，头像来自 `/api/avatar`。
 
 ## 2. 接口
 
@@ -32,8 +32,8 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 - 头像在启动时读进内存一次（`AVATAR_FILE`，不设置就用随二进制发布的内置图），内容是原始字节 + 启动时嗅探的 `Content-Type` + 内容摘要算出的 ETag。
 - 头像做成二进制资源而不是 JSON 字段：base64 会把 483 KiB 撑成 645 KiB，还要让每个在途响应各持一块 `encoding/json` 的编码缓冲。拆开之后页面就是普通的 `<img src="/api/avatar">`，服务端只做一次 `http.ServeContent`（顺带白拿 Range 与 304）。
 - 两个接口各有各的缓存：`/api/profile` 的 ETag 覆盖名字与站点事实，`/api/avatar` 的 ETag 覆盖图片内容，都是 `Cache-Control: public, max-age=86400`；换图不会让档案缓存失效，改备案也不会让图片重下。
-- 语言协商：`?lang=` 优先，其次 `Accept-Language`（按 q 值），都不认识就用 `zh-CN`。
-- 错误响应统一为 `{"detail": "…"}`：正文按 `Accept-Language` 渲染，响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出。
+- 语言协商：`?lang=` 优先，其次 `Accept-Language`（按 q 值），都不认识就用 `zh-cn`；两种语言标识固定为 `zh-cn` 与 `en-us`。
+- 错误响应统一为 `{"code": "…", "detail": "…"}`：`code` 是业务错误码（`NOT_FOUND` / `METHOD_NOT_ALLOWED` / `TOO_MANY_REQUESTS` / `UNAUTHORIZED` / `UNAVAILABLE` / `INTERNAL`），`detail` 按 `Accept-Language` 渲染；响应头带 `Content-Language` 与 `Vary: Accept-Language`；文案键只进日志，不随响应发出。
 - 非 GET/HEAD 一律 405（带 `Allow: GET, HEAD`）；`/readyz` 的 token 不匹配 401（带 `WWW-Authenticate: Bearer`）；在途请求超过所属分组的上限时 503（带 `Retry-After`）；未就绪 503，原因只进日志。
 - 看起来像导航的路径（无扩展名）回退到 `index.html`；缺的静态资源与 `/api/` 下不存在的路径都是 404 JSON —— 老客户端不会拿到入口 HTML 当接口成功。
 - 前端产物只有占位（干净检出、本机只调接口）时：接口照常，页面 404、`/readyz` 503 —— 起不来的是页面，不是进程。
@@ -42,14 +42,14 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 | 变量名                   | 默认值                       | 说明                                       |
 | ------------------------ | ---------------------------- | ------------------------------------------ |
-| `HOST`                   | `127.0.0.1`                  | 监听地址，必须是合法 IP                    |
+| `HOST`                   | `0.0.0.0`                    | 监听地址，必须是合法 IP                    |
 | `PORT`                   | `8080`                       | 监听端口，1–65535                          |
 | `MAX_API_CONCURRENCY`    | `128`                        | 业务接口 `/api/*` 在途上限，1–4096          |
 | `MAX_STATIC_CONCURRENCY` | `64`                         | 静态文件在途上限，1–4096                    |
-| `READYZ_TOKEN`           | 空                           | 非空时必须是 16–128 位字母 / 数字 / 下划线；k8s 里放 Secret |
+| `READYZ_TOKEN`           | 空                           | 非空时必须是 16–64 位字母 / 数字 / 下划线；Secret 放 `~/.env.dv-page` |
 | `TRUSTED_PROXIES`        | `127.0.0.1/32,::1/128`       | 可信反代段，决定是否采信 `X-Forwarded-For` |
 | `TZ`                     | `Asia/Shanghai`              | 日志时间戳时区，必须是可加载的时区         |
-| `GOMEMLIMIT`             | 空（k8s 里给 `48MiB`）       | Go 运行时直接读取，应用不解析              |
+| `GOMEMLIMIT`             | 空（`~/.env.dv-page` 里给 `48MiB`） | Go 运行时直接读取，应用不解析       |
 | `MY_NAME`                | `Daveny`                     | 主页展示的名字（也用作版权署名）           |
 | `AVATAR_FILE`            | 空（用内置头像）             | 头像文件路径，启动时读进内存               |
 | `SITE_ICP`               | `蜀ICP备2026015939号-1`      | 备案号                                     |
@@ -62,15 +62,15 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 - 应用不做 TLS、限流、鉴权，交给反代；只做输入上限与校验（请求体上限 1 MiB、在途请求上限、路径规范化后交给 `fs.FS`）。
 - 在途请求上限分成三组独立信号量：业务接口 `/api/*` 默认 `MAX_API_CONCURRENCY=128`，静态文件默认 `MAX_STATIC_CONCURRENCY=64`，`/readyz` 容量固定为 4（它要查依赖，但只给内部探针用）。三组槽位互不挤占——静态文件那 1.7 MB 的背景图刷起来，不会把接口和探针一起挤掉；反过来接口被打满，页面资源与探针照常出。
-- 满了立刻 503 + `Retry-After`，不排队：排队只是把内存压力换成延迟，还会把连接堆在网关里。上限的意义是把「内存 ≈ 底噪 + 在途数 × 单响应开销」里的在途数变成常数：头像拆成二进制流之后单响应开销只剩几 KB 的拷贝缓冲，两组名额打满时的实测峰值约 37 MB，这就是 64Mi 内存预算的依据。
+- 满了立刻 503 + `Retry-After`，不排队：排队只是把内存压力换成延迟，还会把连接堆在网关里。上限的意义是把「内存 ≈ 底噪 + 在途数 × 单响应开销」里的在途数变成常数：头像拆成二进制流之后单响应开销只剩几 KB 的拷贝缓冲，两组名额以内同时打满时的实测峰值约 33 MB，这就是 `Memory=64M` 与 `GOMEMLIMIT=48MiB` 的依据。
 - 预算没覆盖的是**连接数**：信号量管的是在途请求，不管连接，每条连接本身要 40–75 KB（压到 1024 条连接时实测 75–95 MB）。连接数限制按分工归反代。
 - `/livez` 不设闸：它只是个「进程还在」的廉价应答，必须恒 200；`/readyz` 有独立闸门，被打满时只影响它自己。
 - 访问日志一条请求一行 JSON 到 stdout，含 `client_ip`、`timestamp`（RFC 3339，按 `TZ`）、方法、路径（**只记 path，不带 query**，避免 `?token=` 落到日志）、状态码、字节数、耗时、语言；`/livez` 由探针定时打，不记日志。
 - 客户端 IP 只在直连对端属于 `TRUSTED_PROXIES` 时才看 `X-Forwarded-For`，并从右往左取第一个不可信的跳，防伪造；没有 XFF 时回退 `X-Real-IP`（同样只在直连对端可信时采信）。
 - 所有响应默认带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY`，以及一条收紧的 `Content-Security-Policy`（入口 HTML 无内联脚本、无外部引用，脚本与样式都是同源产物）。
 - `/readyz` 的 token 用恒定时间比较；`READYZ_TOKEN` 读进内存后立刻从进程环境里抹掉，免得子进程继承这份凭据。
-- 应用不写任何文件、不需要卷：读头像用只读 `os.ReadFile`，容器因此可以 `readOnlyRootFilesystem` + `drop: ALL`。
-- 运行时镜像只放一个静态二进制与 `ca-certificates`/`curl`/`tzdata`。
+- 应用不写任何文件、不需要卷：读头像用只读 `os.ReadFile`，容器因此可以只读根文件系统并丢弃全部 capabilities；镜像里以 `nobody`（65534）运行。
+- 运行时镜像只放一个静态二进制与 `ca-certificates`/`tzdata`。
 
 ## 5. 数据
 
@@ -84,8 +84,10 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 ## 6. 部署
 
-`k8s.dv-page.yaml` 供 `podman kube play` 用，`dv-page.kube` 是 quadlet 模板：ConfigMap 注入普通环境变量、Secret 注入 `READYZ_TOKEN`，Pod 内只跑一个容器、应用无状态所以不挂任何卷，探针 `/livez` 与 `/readyz?token=...` 各一。内存按 64Mi 给（`requests` 与 `limits` 都是 64Mi），`GOMEMLIMIT` 压到 48MiB —— 留四分之一给栈、GC 元数据这些堆外开销，避免堆打满时 RSS 反而越过硬限被 OOM。
+`dv-page.container` 是 Quadlet 单元：普通变量与 Secret 一律从 `~/.env.dv-page`（`EnvironmentFile`）读取，单元里只硬写与反代拓扑绑定的 `TRUSTED_PROXIES`。容器以只读根文件系统、`NoNewPrivileges=true`、丢弃全部 capabilities 运行，健康状况由 `HealthCmd` 打 `/livez` 判定；应用无状态，不挂任何卷。
 
-工具链按精确版本固定：Go 1.27.2（`go.mod` 与镜像）、Node 26.7.0、pnpm 12.13.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
+内存硬顶 64 MB（`Memory=64M`），`~/.env.dv-page` 里的 `GOMEMLIMIT=48MiB` 给 Go 堆一个更低的软顶 —— 留四分之一给栈、GC 元数据这些堆外开销，避免堆打满时 RSS 反而越过硬限被 OOM。
+
+工具链按精确版本固定：Go 1.27.4（`go.mod` 与镜像）、Node 26.14.0、pnpm 12.25.1（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
 
 镜像由 CI 双架构（`linux/amd64` + `linux/arm64`）构建并推送，同时打日期与 `latest` 两个 tag；前端在镜像的 Node 阶段构建，`COPY --from` 交给 Go 阶段 `go:embed`，最终镜像里没有 `frontend/`。

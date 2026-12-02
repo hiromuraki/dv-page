@@ -31,7 +31,8 @@ func (l *limiter) wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		default:
 			w.Header().Set("Retry-After", "1")
-			httpx.WriteError(w, l.logger, http.StatusServiceUnavailable, negotiateLanguage(r), "error.too-many-requests")
+			httpx.WriteError(w, l.logger, failTooManyRequests.status, negotiateLanguage(r),
+				failTooManyRequests.code, failTooManyRequests.key)
 		}
 	})
 }
