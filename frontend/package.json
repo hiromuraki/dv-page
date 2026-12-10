@@ -3,10 +3,14 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "vue-tsc -b",
     "preview": "vite preview"
   },
@@ -16,7 +20,12 @@
   "devDependencies": {
     "@types/node": "^24.13.3",
     "@vitejs/plugin-vue": "^6.0.8",
+    "@vue/eslint-config-typescript": "14.9.0",
     "@vue/tsconfig": "^0.9.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-vue": "10.13.0",
+    "prettier": "3.10.2",
     "typescript": "~6.0.2",
     "vite": "^8.3.0",
     "vue-tsc": "^3.3.11"
