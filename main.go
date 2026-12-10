@@ -23,6 +23,10 @@ import (
 	"dv-page/httpx"
 )
 
+// version 是构建时注入的版本号（`-ldflags "-X main.version=..."`），启动日志里的一条。
+// 发版格式 vYYYY.MM.DD-x（x 是当日第 x 次发版，从 1 起）；本地直接构建时保持 dev。
+var version = "dev"
+
 // 退出码：0 正常停机；1 启动或运行失败；254 停机超时被强关；255 关资源失败。
 // 本应用不持有数据库与文件句柄，255 这条路径不存在。
 const (
@@ -36,16 +40,16 @@ func main() {
 }
 
 func run() int {
-	timezone, err := loadTimezone(env("TZ", "Asia/Shanghai"))
-	if err != nil {
+	// 时区校验赶在第一条日志之前：名字写错时日志会先落成 UTC。
+	if err := checkTimezone(); err != nil {
 		fmt.Fprintln(os.Stderr, "startup failed:", err)
 
 		return exitFailure
 	}
 
-	logger := newLogger(os.Stdout, timezone)
+	logger := newLogger(os.Stdout)
 
-	if err := serve(logger, timezone); err != nil {
+	if err := serve(logger); err != nil {
 		logger.Error("server stopped with error", "error", err)
 
 		return exitFailure
@@ -54,25 +58,21 @@ func run() int {
 	return 0
 }
 
-// newLogger 把结构化 JSON 写到 stdout，交给容器运行时收集；时间戳按 TZ 输出 RFC 3339。
-func newLogger(output io.Writer, timezone *time.Location) *slog.Logger {
+// newLogger 把结构化 JSON 写到 stdout，交给容器运行时收集。
+// 时间戳用运行环境的时区：Unix 上 Go 按 TZ 设定，Windows 上跟随系统时区。
+func newLogger(output io.Writer) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(output, &slog.HandlerOptions{
 		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
-			if attr.Key != slog.TimeKey {
-				return attr
+			if attr.Key == slog.TimeKey {
+				attr.Key = "timestamp"
 			}
 
-			stamp, ok := attr.Value.Any().(time.Time)
-			if !ok {
-				return attr
-			}
-
-			return slog.String("timestamp", stamp.In(timezone).Format(time.RFC3339))
+			return attr
 		},
 	}))
 }
 
-func serve(logger *slog.Logger, timezone *time.Location) error {
+func serve(logger *slog.Logger) error {
 	assets, err := distFS()
 	if err != nil {
 		return err
@@ -136,7 +136,8 @@ func serve(logger *slog.Logger, timezone *time.Location) error {
 
 	logger.Info("server started",
 		"addr", listener.Addr().String(),
-		"start_at", time.Now().In(timezone).Format(time.RFC3339),
+		"start_at", time.Now().Format(time.RFC3339),
+		"version", version,
 		"name", application.Profile().Name,
 		"avatar_bytes", len(application.Profile().Avatar.Bytes),
 		"max_api_concurrency", maxAPI,
@@ -177,7 +178,7 @@ func serve(logger *slog.Logger, timezone *time.Location) error {
 
 		logger.Info("server shutdown",
 			"signal", received.String(),
-			"stop_at", time.Now().In(timezone).Format(time.RFC3339),
+			"stop_at", time.Now().Format(time.RFC3339),
 		)
 
 		return nil
@@ -205,13 +206,22 @@ func newApp(assets fs.FS) (*app.App, error) {
 	})
 }
 
-func loadTimezone(name string) (*time.Location, error) {
-	timezone, err := time.LoadLocation(name)
-	if err != nil {
-		return nil, fmt.Errorf("env TZ %q: %w", name, err)
+// checkTimezone 校验 TZ：没设就沿用运行环境的时区（Windows 是系统时区，容器里没有
+// /etc/localtime 就是 UTC，由部署方显式设置）；设了就必须是 Go 认得的地名 ——
+// 名字写错时 Go 会静默退回 UTC，日志时间戳跟着错，宁可在启动时报出来。
+//
+// 这里只校验、不改 time.Local：Unix 上 Go 自己会按 TZ 设定，Windows 上 Go 不读 TZ，
+// 显式赋值在 Windows 需要额外的时区库，不值得。
+func checkTimezone() error {
+	name := os.Getenv("TZ")
+	if name == "" {
+		return nil
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return fmt.Errorf("TZ is not a valid time zone name %q: %w", name, err)
 	}
 
-	return timezone, nil
+	return nil
 }
 
 func listenAddress() (string, error) {

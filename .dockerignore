@@ -16,4 +16,4 @@
 /DESIGN.md
 /AGENTS.md
 /*.container
-/justfile
+/dist/

@@ -5,10 +5,18 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 )
+
+// 版本号本地构建是 dev，发版由 CI 以 -X main.version=vYYYY.MM.DD-x 注入。
+func TestVersionFormat(t *testing.T) {
+	if ok, _ := regexp.MatchString(`^(dev|v\d{4}\.\d{2}\.\d{2}-[1-9]\d*)$`, version); !ok {
+		t.Errorf("version = %q, want dev or vYYYY.MM.DD-x", version)
+	}
+}
 
 func TestEnv(t *testing.T) {
 	t.Run("uses the fallback when unset", func(t *testing.T) {
@@ -131,24 +139,52 @@ func TestListenAddress(t *testing.T) {
 	})
 }
 
-func TestLoadTimezone(t *testing.T) {
-	if timezone, err := loadTimezone("Asia/Shanghai"); err != nil || timezone.String() != "Asia/Shanghai" {
-		t.Fatalf("loadTimezone(Asia/Shanghai) = (%v, %v)", timezone, err)
+// TZ 没设就沿用运行环境的时区；设了就必须是 Go 认得的地名，名字写错直接失败
+// （退成 UTC 就是静默降级）。校验本身不改 time.Local：Unix 上 Go 自己会按 TZ 设定，
+// Windows 上 Go 不读 TZ。
+func TestCheckTimezone(t *testing.T) {
+	previous := time.Local
+	t.Cleanup(func() { time.Local = previous })
+
+	cases := []struct {
+		name    string
+		tz      string
+		wantErr bool
+	}{
+		{name: "unset keeps the environment zone"},
+		{name: "utc", tz: "UTC"},
+		{name: "asia shanghai", tz: "Asia/Shanghai"},
+		{name: "misspelled", tz: "Asia/Shanghi", wantErr: true},
+		{name: "not a zone name", tz: "Shanghai", wantErr: true},
 	}
 
-	if _, err := loadTimezone("Nowhere/Unknown"); err == nil {
-		t.Fatal("loadTimezone(Nowhere/Unknown) = nil error, want a complaint")
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Setenv("TZ", item.tz)
+			local := time.Local
+
+			err := checkTimezone()
+			if item.wantErr {
+				if err == nil {
+					t.Fatalf("checkTimezone() = nil, want an error")
+				}
+
+				return
+			}
+			if err != nil {
+				t.Fatalf("checkTimezone() = %v", err)
+			}
+			if time.Local != local {
+				t.Errorf("checkTimezone changed time.Local")
+			}
+		})
 	}
 }
 
 func TestNewLoggerWritesTimestampJSON(t *testing.T) {
 	var output bytes.Buffer
-	timezone, err := loadTimezone("Asia/Shanghai")
-	if err != nil {
-		t.Fatalf("loadTimezone() = %v", err)
-	}
 
-	newLogger(&output, timezone).Info("request", "client_ip", "203.0.113.9")
+	newLogger(&output).Info("request", "client_ip", "203.0.113.9")
 
 	var line struct {
 		Timestamp string `json:"timestamp"`
@@ -168,8 +204,10 @@ func TestNewLoggerWritesTimestampJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("timestamp %q is not RFC 3339: %v", line.Timestamp, err)
 	}
-	if _, offset := stamp.Zone(); offset != 8*60*60 {
-		t.Fatalf("timestamp offset = %d, want Asia/Shanghai (+08:00)", offset)
+	_, gotOffset := stamp.Zone()
+	_, wantOffset := time.Now().In(time.Local).Zone()
+	if gotOffset != wantOffset {
+		t.Fatalf("timestamp %q offset = %d, want the local offset %d", line.Timestamp, gotOffset, wantOffset)
 	}
 }
 
