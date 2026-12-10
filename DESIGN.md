@@ -84,7 +84,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 ## 6. 部署
 
-`dv-page.container` 是 Quadlet 单元：普通变量与 Secret 一律从 `~/.env.dv-page`（`EnvironmentFile`）读取，单元里只硬写与反代拓扑绑定的 `TRUSTED_PROXIES`。容器以只读根文件系统、`NoNewPrivileges=true`、丢弃全部 capabilities 运行，健康状况由 `HealthCmd` 打 `/livez` 判定；应用无状态，不挂任何卷。
+`dv-page.container` 是 Quadlet 单元：普通变量与 Secret 一律从 `~/.env.dv-page`（`EnvironmentFile`）读取，单元里只硬写与反代拓扑绑定的 `TRUSTED_PROXIES`。容器以只读根文件系统、`NoNewPrivileges=true`、丢弃全部 capabilities 运行；运行时镜像是 distroless，没有 wget 这类命令，容器内不放健康检查，探针由编排层用 HTTP 打（k3s 的 liveness 打 `/livez`、readiness 打 `/readyz`）。应用无状态，不挂任何卷。
 
 内存硬顶 64 MB（`Memory=64M`），`~/.env.dv-page` 里的 `GOMEMLIMIT=48MiB` 给 Go 堆一个更低的软顶 —— 留四分之一给栈、GC 元数据这些堆外开销，避免堆打满时 RSS 反而越过硬限被 OOM。
 
@@ -92,6 +92,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 - 工具链按精确版本固定：Go 1.27.5（`go.mod` 与镜像）、Node 26.15.0、pnpm 12.28.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
 - 前端：`pnpm --dir frontend install --frozen-lockfile` 后 `pnpm --dir frontend build`，产物 `frontend/dist/` 由 `go:embed` 嵌进二进制；镜像在 Node 阶段构建前端，`COPY --from` 交给 Go 阶段，最终镜像里没有 `frontend/`。
+- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；以 `nobody`（65534）运行，配合只读根文件系统。
 - 四端交叉编译（`CGO_ENABLED=0`，纯静态）：`dist/app-<os>-<arch>`，`os` 取 linux / windows，`arch` 取 amd64 / arm64；Windows 产物带 `.exe`。
 - 时区：应用不预定 `TZ`。为空时沿用运行环境时区（容器里没有 `/etc/localtime` 就是 UTC，Windows 跟随系统时区），非空时启动校验必须是合法 IANA 地名；日志与启动 / 停机时间戳都按运行环境时区输出。
 - 版本号：`vYYYY.MM.DD-x`（`x` = 当日第 x 次发版），取自 tag 名或手动输入；构建时以 `-X main.version` 注入，启动日志的 `version` 字段可见，本地直接构建是 `dev`。
