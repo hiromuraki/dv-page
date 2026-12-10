@@ -16,11 +16,7 @@ EnvironmentFile=%h/.env.%N
 # 应用无状态：不写文件、没有 DATA_DIR，因此不挂任何卷
 # API 128 + 静态 64 名额用满时页面级洪峰实测约 33 MB，这里给 64 MB 硬顶兜底
 Memory=64M
-HealthCmd=wget -q -O /dev/null http://127.0.0.1:8080/livez
-HealthInterval=30s
-HealthTimeout=3s
-HealthRetries=3
-HealthStartPeriod=5s
+# distroless 运行时没有 wget/curl，容器内健康检查交给外部（k3s 用 httpGet 探针，单机部署用反代）
 
 [Service]
 Restart=always

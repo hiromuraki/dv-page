@@ -47,16 +47,16 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ==========================================
 # 第三阶段：运行
 # ==========================================
-FROM alpine:3
-
-RUN apk --no-cache add ca-certificates tzdata
+# distroless static（Debian 13）：只含运行所需的 ca-certificates、tzdata 与 passwd，
+# 没有 shell、包管理器与调试工具；根文件系统只读时也能跑
+FROM gcr.io/distroless/static-debian13
 
 WORKDIR /app
 
 # 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
 COPY --from=builder /build/app.bin .
 
-# 应用不写文件，以 nobody 运行即可；配合只读根文件系统与丢弃全部 capabilities 收口
+# 应用不写文件，以 nobody（65534）运行即可；配合只读根文件系统与丢弃全部 capabilities 收口
 USER 65534:65534
 
 EXPOSE 8080
