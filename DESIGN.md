@@ -48,7 +48,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 | `MAX_STATIC_CONCURRENCY` | `64`                         | 静态文件在途上限，1–4096                    |
 | `READYZ_TOKEN`           | 空                           | 非空时必须是 16–64 位字母 / 数字 / 下划线；Secret 放 `~/.env.dv-page` |
 | `TRUSTED_PROXIES`        | `127.0.0.1/32,::1/128`       | 可信反代段，决定是否采信 `X-Forwarded-For` |
-| `TZ`                     | `Asia/Shanghai`              | 日志时间戳时区，必须是可加载的时区         |
+| `TZ`                     | 空（运行环境时区）           | 设了必须是可加载的 IANA 地名，否则拒绝启动 |
 | `GOMEMLIMIT`             | 空（`~/.env.dv-page` 里给 `48MiB`） | Go 运行时直接读取，应用不解析       |
 | `MY_NAME`                | `Daveny`                     | 主页展示的名字（也用作版权署名）           |
 | `AVATAR_FILE`            | 空（用内置头像）             | 头像文件路径，启动时读进内存               |
@@ -56,7 +56,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 | `SITE_ICP_URL`           | `https://beian.miit.gov.cn/` | 备案号链接，必须是绝对 http(s) URL         |
 | `SITE_COPYRIGHT_YEAR`    | 当年                         | 版权年份，必须在 1970–9999 之间            |
 
-配置在启动时一次性校验（fast fail）：名字非空、头像非空且确实是图片（按内容嗅探）、备案号非空、链接合法、年份在 1970–9999、并发上限在 1–4096、`HOST` 是合法 IP、`PORT` 在 1–65535、`TZ` 可加载、`READYZ_TOKEN` 符合长度与字符集；`AVATAR_FILE` 指了文件却读不到就直接起不来，不静默降级成内置图。
+配置在启动时一次性校验（fast fail）：名字非空、头像非空且确实是图片（按内容嗅探）、备案号非空、链接合法、年份在 1970–9999、并发上限在 1–4096、`HOST` 是合法 IP、`PORT` 在 1–65535、`TZ` 设了就必须可加载、`READYZ_TOKEN` 符合长度与字符集；`AVATAR_FILE` 指了文件却读不到就直接起不来，不静默降级成内置图。
 
 ## 4. 安全模型
 
@@ -65,7 +65,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 - 满了立刻 503 + `Retry-After`，不排队：排队只是把内存压力换成延迟，还会把连接堆在网关里。上限的意义是把「内存 ≈ 底噪 + 在途数 × 单响应开销」里的在途数变成常数：头像拆成二进制流之后单响应开销只剩几 KB 的拷贝缓冲，两组名额以内同时打满时的实测峰值约 33 MB，这就是 `Memory=64M` 与 `GOMEMLIMIT=48MiB` 的依据。
 - 预算没覆盖的是**连接数**：信号量管的是在途请求，不管连接，每条连接本身要 40–75 KB（压到 1024 条连接时实测 75–95 MB）。连接数限制按分工归反代。
 - `/livez` 不设闸：它只是个「进程还在」的廉价应答，必须恒 200；`/readyz` 有独立闸门，被打满时只影响它自己。
-- 访问日志一条请求一行 JSON 到 stdout，含 `client_ip`、`timestamp`（RFC 3339，按 `TZ`）、方法、路径（**只记 path，不带 query**，避免 `?token=` 落到日志）、状态码、字节数、耗时、语言；`/livez` 由探针定时打，不记日志。
+- 访问日志一条请求一行 JSON 到 stdout，含 `client_ip`、`timestamp`（RFC 3339，按运行环境时区）、方法、路径（**只记 path，不带 query**，避免 `?token=` 落到日志）、状态码、字节数、耗时、语言；`/livez` 由探针定时打，不记日志。
 - 客户端 IP 只在直连对端属于 `TRUSTED_PROXIES` 时才看 `X-Forwarded-For`，并从右往左取第一个不可信的跳，防伪造；没有 XFF 时回退 `X-Real-IP`（同样只在直连对端可信时采信）。
 - 所有响应默认带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY`，以及一条收紧的 `Content-Security-Policy`（入口 HTML 无内联脚本、无外部引用，脚本与样式都是同源产物）。
 - `/readyz` 的 token 用恒定时间比较；`READYZ_TOKEN` 读进内存后立刻从进程环境里抹掉，免得子进程继承这份凭据。
@@ -88,6 +88,12 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 内存硬顶 64 MB（`Memory=64M`），`~/.env.dv-page` 里的 `GOMEMLIMIT=48MiB` 给 Go 堆一个更低的软顶 —— 留四分之一给栈、GC 元数据这些堆外开销，避免堆打满时 RSS 反而越过硬限被 OOM。
 
-工具链按精确版本固定：Go 1.27.4（`go.mod` 与镜像）、Node 26.14.0、pnpm 12.25.1（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
+## 7. 构建、测试与发版
 
-镜像由 CI 双架构（`linux/amd64` + `linux/arm64`）构建并推送，同时打日期与 `latest` 两个 tag；前端在镜像的 Node 阶段构建，`COPY --from` 交给 Go 阶段 `go:embed`，最终镜像里没有 `frontend/`。
+- 工具链按精确版本固定：Go 1.27.5（`go.mod` 与镜像）、Node 26.15.0、pnpm 12.28.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
+- 前端：`pnpm --dir frontend install --frozen-lockfile` 后 `pnpm --dir frontend build`，产物 `frontend/dist/` 由 `go:embed` 嵌进二进制；镜像在 Node 阶段构建前端，`COPY --from` 交给 Go 阶段，最终镜像里没有 `frontend/`。
+- 四端交叉编译（`CGO_ENABLED=0`，纯静态）：`dist/app-<os>-<arch>`，`os` 取 linux / windows，`arch` 取 amd64 / arm64；Windows 产物带 `.exe`。
+- 时区：应用不预定 `TZ`。为空时沿用运行环境时区（容器里没有 `/etc/localtime` 就是 UTC，Windows 跟随系统时区），非空时启动校验必须是合法 IANA 地名；日志与启动 / 停机时间戳都按运行环境时区输出。
+- 版本号：`vYYYY.MM.DD-x`（`x` = 当日第 x 次发版），取自 tag 名或手动输入；构建时以 `-X main.version` 注入，启动日志的 `version` 字段可见，本地直接构建是 `dev`。
+- CI：push 到 main 只跑测试（Go 的 gofmt / vet / test 与前端 typecheck / lint / format:check），不构建二进制与镜像。
+- 发版：tag 推送触发 Release —— 测试 → 4 个平台 / 架构二进制 + 多架构镜像（版本 tag 与 `latest`，推 GHCR 与 ACR）→ 创建 GitHub Release；补发用工作流手填版本号，只覆盖同名资产。

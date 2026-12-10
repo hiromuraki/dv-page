@@ -10,35 +10,36 @@ Daveny 的个人主页。交付物是一个静态二进制：前端产物 `go:em
 
 | 技术栈 | 版本                       |
 | ------ | -------------------------- |
-| Go     | 1.27（纯标准库，无 CGO）   |
-| Node   | 26                         |
-| pnpm   | 12                         |
+| Go     | 1.27.5（纯标准库，无 CGO） |
+| Node   | 26.15.0                    |
+| pnpm   | 12.28.0                    |
 | Vue    | 3 + Vite + TypeScript      |
 
 ## 快速开始
 
+需要 Go 1.27.5、Node 26.15.0、pnpm 12.28.0。
+
 ```bash
-just build      # 构建前端 → 交叉编译 amd64/arm64 到 .dist/
-just run        # 本机跑起来并监听 0.0.0.0:8080
-just stop       # 按端口停掉本机这份服务
+# 前端产物（go:embed 需要）
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend build
+
+# 本机跑起来，默认监听 0.0.0.0:8080
+go run .
 ```
 
-前端开发：一个终端 `cd frontend && pnpm dev`，另一个终端 `just frontend-stub && go run .`（接口由 Go 提供，Vite 把 `/api` 代理到 `127.0.0.1:8080`）。占位 dist 只够把接口跑起来：页面 404、`/readyz` 503；要看整页就用 `just run`（它会先构建前端）。
+Windows PowerShell 把赋值写成 `$env:HOST = '127.0.0.1'; go run .`（其余环境变量同理）。打开 <http://127.0.0.1:8080>，Ctrl+C 停止服务。
 
-## 命令
+前端开发：一个终端 `pnpm --dir frontend dev`，另一个终端 `mkdir -p frontend/dist && touch frontend/dist/STUB && go run .`（接口由 Go 提供，Vite 把 `/api` 代理到 `127.0.0.1:8080`）。占位 dist 只够把接口跑起来：页面 404、`/readyz` 503；要看整页就先构建前端再 `go run .`。
 
-`just --list` 看全部；常用：
+构建产物在 `dist/`（不入库），前端产物在 `frontend/dist/`（编译时才被 `go:embed` 嵌进二进制）：
 
-| 命令                  | 说明                                                      |
-| --------------------- | --------------------------------------------------------- |
-| `just build`          | 构建前端并交叉编译全部架构到 `.dist/app-<os>-<arch>`      |
-| `just run`            | 先构建前端再 `go run .`，本机跑真实产物                   |
-| `just stop`           | 按 `PORT` 定位本项目进程并 SIGINT                          |
-| `just frontend-stub`  | 造占位 `frontend/dist/STUB`，让 `go:embed` 能编译          |
-| `just check`          | 提交前：`go vet` + `go test` + 前端 `vue-tsc` 类型检查     |
-| `just test`           | `go test ./... -count=1`                                  |
-| `just push "信息"`    | `git add -A` + 提交 + 推送                                 |
-| `just clean`          | 清掉 `.dist/` 与仓库内的 Go 缓存                          |
+```bash
+CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -ldflags="-w -s" -trimpath -o dist/app-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -ldflags="-w -s" -trimpath -o dist/app-linux-arm64 .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-w -s" -trimpath -o dist/app-windows-amd64.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags="-w -s" -trimpath -o dist/app-windows-arm64.exe .
+```
 
 ## 接口
 
@@ -78,7 +79,7 @@ podman run -e MY_NAME=Daveny -e AVATAR_FILE=/etc/dv-page/avatar.png -v ./avatar.
 | `MAX_STATIC_CONCURRENCY` | `64`                              | 静态文件在途上限，与 API 使用独立槽位          |
 | `READYZ_TOKEN`           | 空                                | 非空时必须是 16–64 位字母 / 数字 / 下划线；Secret 放 `~/.env.dv-page` |
 | `TRUSTED_PROXIES`        | `127.0.0.1/32,::1/128`            | 可信反代段，决定是否采信 `X-Forwarded-For`    |
-| `TZ`                     | `Asia/Shanghai`                   | 日志时间戳时区，无效值会拒绝启动              |
+| `TZ`                     | 空（运行环境时区）                | 设了必须是可加载的 IANA 地名，否则拒绝启动；容器里不设就是 UTC |
 | `GOMEMLIMIT`             | 空（`~/.env.dv-page` 里给 `48MiB`） | Go 运行时直接读取，应用不解析               |
 | `MY_NAME`                | `Daveny`                          | 主页展示的名字（也用作版权署名）              |
 | `AVATAR_FILE`            | 空（用内置 `builtin/avatar.jpg`） | 头像文件路径，启动时读进内存                  |
@@ -90,22 +91,31 @@ podman run -e MY_NAME=Daveny -e AVATAR_FILE=/etc/dv-page/avatar.png -v ./avatar.
 
 ## 测试与覆盖率
 
-`just check` 全绿；实测覆盖率（`go test ./... -count=1 -cover`）：
+```bash
+go test ./... -count=1
+go vet ./...
+gofmt -l .                      # 无输出即通过
+pnpm --dir frontend typecheck
+pnpm --dir frontend lint
+pnpm --dir frontend format:check
+```
+
+实测覆盖率（`go test ./... -count=1 -cover`）：
 
 | 包                  | 覆盖率 |
 | ------------------- | ------ |
-| `dv-page`（接线）   | 37.0%  |
+| `dv-page`（接线）   | 37.8%  |
 | `dv-page/api`       | 96.5%  |
 | `dv-page/app`       | 95.8%  |
 | `dv-page/core`      | 97.6%  |
 | `dv-page/httpx`     | 92.9%  |
-| `dv-page/i18n`      | 94.7%  |
-| 全模块合计          | 74.9%  |
+| `dv-page/i18n`      | 95.0%  |
+| 全模块合计          | 75.4%  |
 
 前端改动后用技能自带的 `shot.mjs` 实跑浏览器截图并转发控制台错误（脚本不落在项目里；无头 Chrome 默认 `en-US`，验中文要显式设 `localStorage.lang`）：
 
 ```bash
-just run &
+go run . &
 node ~/.dsh/skills/create-lite-go-web-app/scripts/shot.mjs --url http://127.0.0.1:8080/ \
   --out .shots/hero.png --wait 4500 --pre-eval "localStorage.setItem('lang','zh-cn')" --console
 ```
@@ -118,7 +128,7 @@ node ~/.dsh/skills/create-lite-go-web-app/scripts/shot.mjs --url http://127.0.0.
 
 | 项目 | 实测 |
 | ---- | ---- |
-| 二进制 | `linux/amd64` 9.02 MiB、`linux/arm64` 8.56 MiB（内嵌 `bg.jpg` 1.77 MiB、头像 0.46 MiB、JS 70 KiB、CSS 7.6 KiB） |
+| 二进制 | `linux/amd64` 9.04 MiB、`linux/arm64` 8.56 MiB（内嵌 `bg.jpg` 1.77 MiB、头像 0.46 MiB、JS 70 KiB、CSS 7.6 KiB） |
 | 启动 | 5–10 ms 到 `/livez` 可应答 |
 | 空闲 | RSS 7.7–8.0 MB（`VmHWM` = `VmRSS`） |
 | 峰值 RSS | `/api/profile`（134 B JSON）c=128 → 18.5 MB；`/api/avatar`（483 KB）c=32 → 16.2 MB、c=128 → 24.9 MB；1.7 MB 静态图 c=32 → 19.0 MB |
@@ -132,9 +142,21 @@ node ~/.dsh/skills/create-lite-go-web-app/scripts/shot.mjs --url http://127.0.0.
 
 上限是硬顶，超出的请求立刻 503（带 `Retry-After`），槽位互不挤占：把并发抬到 512 / 256 / 128 时 `/api/avatar`、静态图、`/api/profile` 合计 15900 个 503，而在名额内的请求照常拿到完整响应（静态图 1.7 MB 未被打断）。`/livez` 不设闸（恒 200），`/readyz` 有独立闸门（容量 4），所以业务接口被打满时探针照常应答。
 
+## 发版
+
+版本号格式 `vYYYY.MM.DD-x`，`x` 是当日第 x 次发版。发版就是打 tag 并推送：
+
+```bash
+git tag -a v2026.12.11-1 -m "release v2026.12.11-1"
+git push origin v2026.12.11-1
+git push local v2026.12.11-1
+```
+
+CI 依次跑测试 → 构建 4 个二进制（linux / windows × amd64 / arm64）与多架构镜像（版本 tag + `latest`，推 GHCR 与 ACR）→ 创建 GitHub Release 并附上二进制。补发用「手动运行 Release 工作流 + 填版本号」，已存在的 Release 只覆盖同名资产；二进制文件名、镜像 tag 与内嵌版本号统一用 `vYYYY.MM.DD-x`，启动日志的 `version` 字段可见。日常 push 到 main 只跑测试，不构建二进制与镜像。
+
 ## 部署
 
-镜像由 CI 双架构构建并推送（`ghcr.io/<owner>/dv-page`，日期 + `latest` 两个 tag）。部署单元是 [dv-page.container](dv-page.container)（Quadlet Container）：
+镜像由 CI 双架构构建并推送（`ghcr.io/<owner>/dv-page`，版本 tag `vYYYY.MM.DD-x` 与 `latest`）。部署单元是 [dv-page.container](dv-page.container)（Quadlet Container）：
 
 ```bash
 cp dv-page.container ~/.config/containers/systemd/
@@ -158,5 +180,7 @@ systemctl --user daemon-reload && systemctl --user start dv-page
 | `frontend/`           | 前端工程（pnpm + Vite + Vue + TS），产物 `frontend/dist`   |
 | `internal/testenv/`   | 测试脚手架：假前端产物、假头像、现成路由                   |
 | `dv-page.container`   | Quadlet Container 单元（变量从 `~/.env.dv-page` 读）       |
+| `dist/`               | 四端交叉编译产物（不入库）                                 |
+| `AGENTS.md`           | 项目约定：与 DESIGN 的优先级、工程习惯                     |
 | `docs/`               | README 引用的截图                                          |
 | `.ref/` `.prototype/` | 本地参考：模板 clone、重写前的静态页（都不入库）           |
