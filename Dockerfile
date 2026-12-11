@@ -1,8 +1,3 @@
-# 运行时基础镜像：默认 gcr.io 的 distroless static。国内网络拉不动 gcr.io 时改用镜像代理：
-#   --build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13
-# 该代理只在国内可用（海外出口会 503），CI 在 GitHub Actions 上跑，不用覆盖。
-ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13
-
 # ==========================================
 # 第一阶段：构建前端
 # ==========================================
@@ -56,7 +51,7 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # 没有 shell、包管理器与调试工具；根文件系统只读时也能跑。
 # 镜像不声明 USER：运行身份（uid/gid）统一由编排层决定 —— k8s 用 securityContext
 # 的 runAsUser / runAsGroup，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
-FROM ${RUNTIME_IMAGE}
+FROM gcr.io/distroless/static-debian13
 
 WORKDIR /app
 

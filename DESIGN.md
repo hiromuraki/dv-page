@@ -92,7 +92,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 - 工具链按精确版本固定：Go 1.27.5（`go.mod` 与镜像）、Node 26.15.0、pnpm 12.28.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
 - 前端：`pnpm --dir frontend install --frozen-lockfile` 后 `pnpm --dir frontend build`，产物 `frontend/dist/` 由 `go:embed` 嵌进二进制；镜像在 Node 阶段构建前端，`COPY --from` 交给 Go 阶段，最终镜像里没有 `frontend/`。
-- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；国内网络可用 `--build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13` 换镜像源（该代理在海外出口会 503，CI 直接走 gcr.io）。镜像不声明 `USER`，运行身份由编排层指定：k3s 用 `securityContext` 的 `runAsUser: 65534` / `runAsGroup: 65534`，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
+- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；国内拉取靠本机 podman `registries.conf` 与 buildx `buildkitd.toml` 的 mirror 配置，不写进 Dockerfile。镜像不声明 `USER`，运行身份由编排层指定：k3s 用 `securityContext` 的 `runAsUser: 65534` / `runAsGroup: 65534`，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
 - 四端交叉编译（`CGO_ENABLED=0`，纯静态）：`dist/app-<os>-<arch>`，`os` 取 linux / windows，`arch` 取 amd64 / arm64；Windows 产物带 `.exe`。
 - 时区：应用不预定 `TZ`。为空时沿用运行环境时区（容器里没有 `/etc/localtime` 就是 UTC，Windows 跟随系统时区），非空时启动校验必须是合法 IANA 地名；日志与启动 / 停机时间戳都按运行环境时区输出。
 - 版本号：`vYYYY.MM.DD-x`（`x` = 当日第 x 次发版），取自 tag 名或手动输入；构建时以 `-X main.version` 注入，启动日志的 `version` 字段可见，本地直接构建是 `dev`。
