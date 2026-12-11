@@ -5,18 +5,13 @@ After=network-online.target
 [Container]
 Image=ghcr.io/hm-service/%N:latest
 ContainerName=%N
-Network=podman
 LogDriver=journald
 NoNewPrivileges=true
 ReadOnly=true
 DropCapability=ALL
-# 镜像不声明运行用户：rootless podman 把容器内 root 映射到宿主的非特权用户，
-# 应用不写文件，容器内也没有 capabilities，不需要额外指定 User=
-Environment=TRUSTED_PROXIES=127.0.0.1/32,::1/128
-EnvironmentFile=%h/.env.%N
-# 应用无状态：不写文件、没有 DATA_DIR，因此不挂任何卷
 # API 128 + 静态 64 名额用满时页面级洪峰实测约 33 MB，这里给 64 MB 硬顶兜底
 Memory=64M
+EnvironmentFile=%h/.env.%N
 
 [Service]
 Restart=always
