@@ -50,10 +50,8 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # 运行身份（uid/gid）统一由编排层决定。
 FROM gcr.io/distroless/static-debian13
 
-WORKDIR /app
-
-COPY --from=builder /build/app.bin .
+COPY --from=builder /build/app.bin /app.bin
 
 EXPOSE 8080
 
-ENTRYPOINT ["./app.bin"]
+ENTRYPOINT ["/app.bin"]

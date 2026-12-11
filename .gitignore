@@ -5,6 +5,7 @@
 !.gitignore
 !.gitattributes
 !.dockerignore
+!frontend/.prettierignore
 
 # 前端依赖与构建产物（产物由 pnpm build 生成，最后被 go:embed 嵌进二进制）
 /frontend/node_modules/
@@ -12,6 +13,3 @@
 
 # 交叉编译产物（release workflow 也产出到 dist/）
 /dist/
-
-# 前端格式化忽略表是源码：放行 frontend/ 下的这个点文件
-!frontend/.prettierignore
