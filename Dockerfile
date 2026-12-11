@@ -1,5 +1,6 @@
-# 运行时基础镜像：默认 gcr.io 的 distroless static；国内构建可改用镜像代理：
+# 运行时基础镜像：默认 gcr.io 的 distroless static。国内网络拉不动 gcr.io 时改用镜像代理：
 #   --build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13
+# 该代理只在国内可用（海外出口会 503），CI 在 GitHub Actions 上跑，不用覆盖。
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13
 
 # ==========================================
