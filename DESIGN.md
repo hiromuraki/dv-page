@@ -92,7 +92,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 - 工具链按精确版本固定：Go 1.27.5（`go.mod` 与镜像）、Node 26.15.0、pnpm 12.28.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
 - 前端：`pnpm --dir frontend install --frozen-lockfile` 后 `pnpm --dir frontend build`，产物 `frontend/dist/` 由 `go:embed` 嵌进二进制；镜像在 Node 阶段构建前端，`COPY --from` 交给 Go 阶段，最终镜像里没有 `frontend/`。
-- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；以 `nobody`（65534）运行，配合只读根文件系统。
+- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；国内构建可用 `--build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13` 换镜像源。镜像声明 `USER 65534:65534` 并配合只读根文件系统 —— 应用无状态、不需要挂卷，属主没有交给编排层决定的必要，镜像自己保证非 root 更稳妥。
 - 四端交叉编译（`CGO_ENABLED=0`，纯静态）：`dist/app-<os>-<arch>`，`os` 取 linux / windows，`arch` 取 amd64 / arm64；Windows 产物带 `.exe`。
 - 时区：应用不预定 `TZ`。为空时沿用运行环境时区（容器里没有 `/etc/localtime` 就是 UTC，Windows 跟随系统时区），非空时启动校验必须是合法 IANA 地名；日志与启动 / 停机时间戳都按运行环境时区输出。
 - 版本号：`vYYYY.MM.DD-x`（`x` = 当日第 x 次发版），取自 tag 名或手动输入；构建时以 `-X main.version` 注入，启动日志的 `version` 字段可见，本地直接构建是 `dev`。

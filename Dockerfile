@@ -1,3 +1,7 @@
+# 运行时基础镜像：默认 gcr.io 的 distroless static；国内构建可改用镜像代理：
+#   --build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13
+
 # ==========================================
 # 第一阶段：构建前端
 # ==========================================
@@ -49,7 +53,7 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ==========================================
 # distroless static（Debian 13）：只含运行所需的 ca-certificates、tzdata 与 passwd，
 # 没有 shell、包管理器与调试工具；根文件系统只读时也能跑
-FROM gcr.io/distroless/static-debian13
+FROM ${RUNTIME_IMAGE}
 
 WORKDIR /app
 
@@ -57,8 +61,9 @@ WORKDIR /app
 COPY --from=builder /build/app.bin .
 
 # 应用不写文件，以 nobody（65534）运行即可；配合只读根文件系统与丢弃全部 capabilities 收口
+# 与需要挂数据卷的服务不同，这里不需要编排层指定属主，镜像自己声明非 root 更稳妥
 USER 65534:65534
 
 EXPOSE 8080
 
-CMD ["./app.bin"]
+ENTRYPOINT ["./app.bin"]
