@@ -84,7 +84,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 ## 6. 部署
 
-`dv-page.container` 是 Quadlet 单元：普通变量与 Secret 一律从 `~/.env.dv-page`（`EnvironmentFile`）读取，单元里只硬写与反代拓扑绑定的 `TRUSTED_PROXIES`。容器以只读根文件系统、`NoNewPrivileges=true`、丢弃全部 capabilities 运行；运行时镜像是 distroless，没有 wget 这类命令，容器内不放健康检查，探针由编排层用 HTTP 打（k3s 的 liveness 打 `/livez`、readiness 打 `/readyz`）。应用无状态，不挂任何卷。
+`dv-page.container` 是 Quadlet 单元：变量与 Secret 一律从 `~/.env.dv-page`（`EnvironmentFile`）读取，单元里只留运行形态相关的项（只读根文件系统、`NoNewPrivileges=true`、丢弃全部 capabilities、64 MB 内存硬顶）。运行时镜像是 distroless，没有 wget 这类命令，容器内不放健康检查，探针由编排层用 HTTP 打（k3s 的 liveness 打 `/livez`、readiness 打 `/readyz`）。应用无状态，不挂任何卷。
 
 内存硬顶 64 MB（`Memory=64M`），`~/.env.dv-page` 里的 `GOMEMLIMIT=48MiB` 给 Go 堆一个更低的软顶 —— 留四分之一给栈、GC 元数据这些堆外开销，避免堆打满时 RSS 反而越过硬限被 OOM。
 
