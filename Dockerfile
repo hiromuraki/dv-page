@@ -47,15 +47,11 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ==========================================
 # 第三阶段：运行
 # ==========================================
-# distroless static（Debian 13）：只含运行所需的 ca-certificates、tzdata 与 passwd，
-# 没有 shell、包管理器与调试工具；根文件系统只读时也能跑。
-# 镜像不声明 USER：运行身份（uid/gid）统一由编排层决定 —— k8s 用 securityContext
-# 的 runAsUser / runAsGroup，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
+# 运行身份（uid/gid）统一由编排层决定。
 FROM gcr.io/distroless/static-debian13
 
 WORKDIR /app
 
-# 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
 COPY --from=builder /build/app.bin .
 
 EXPOSE 8080
