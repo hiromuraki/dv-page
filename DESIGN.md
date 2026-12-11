@@ -69,7 +69,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 - 客户端 IP 只在直连对端属于 `TRUSTED_PROXIES` 时才看 `X-Forwarded-For`，并从右往左取第一个不可信的跳，防伪造；没有 XFF 时回退 `X-Real-IP`（同样只在直连对端可信时采信）。
 - 所有响应默认带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY`，以及一条收紧的 `Content-Security-Policy`（入口 HTML 无内联脚本、无外部引用，脚本与样式都是同源产物）。
 - `/readyz` 的 token 用恒定时间比较；`READYZ_TOKEN` 读进内存后立刻从进程环境里抹掉，免得子进程继承这份凭据。
-- 应用不写任何文件、不需要卷：读头像用只读 `os.ReadFile`，容器因此可以只读根文件系统并丢弃全部 capabilities；镜像里以 `nobody`（65534）运行。
+- 应用不写任何文件、不需要卷：读头像用只读 `os.ReadFile`，容器因此可以只读根文件系统并丢弃全部 capabilities；镜像不声明运行用户，身份由编排层指定（k3s 的 `runAsUser` / rootless podman 的容器内 root 映射）。
 - 运行时镜像只放一个静态二进制与 `ca-certificates`/`tzdata`。
 
 ## 5. 数据
@@ -92,7 +92,7 @@ Daveny 的个人主页：一屏封面 + 一屏备案信息。后端托管前端�
 
 - 工具链按精确版本固定：Go 1.27.5（`go.mod` 与镜像）、Node 26.15.0、pnpm 12.28.0（`package.json` 的 `packageManager`、镜像与 CI 三处一致）。
 - 前端：`pnpm --dir frontend install --frozen-lockfile` 后 `pnpm --dir frontend build`，产物 `frontend/dist/` 由 `go:embed` 嵌进二进制；镜像在 Node 阶段构建前端，`COPY --from` 交给 Go 阶段，最终镜像里没有 `frontend/`。
-- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；国内构建可用 `--build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13` 换镜像源。镜像声明 `USER 65534:65534` 并配合只读根文件系统 —— 应用无状态、不需要挂卷，属主没有交给编排层决定的必要，镜像自己保证非 root 更稳妥。
+- 运行时镜像：`gcr.io/distroless/static-debian13`，只含 `ca-certificates`、`tzdata` 与 `passwd`，没有 shell、包管理器与调试工具；国内网络可用 `--build-arg RUNTIME_IMAGE=m.daocloud.io/gcr.io/distroless/static-debian13` 换镜像源（该代理在海外出口会 503，CI 直接走 gcr.io）。镜像不声明 `USER`，运行身份由编排层指定：k3s 用 `securityContext` 的 `runAsUser: 65534` / `runAsGroup: 65534`，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
 - 四端交叉编译（`CGO_ENABLED=0`，纯静态）：`dist/app-<os>-<arch>`，`os` 取 linux / windows，`arch` 取 amd64 / arm64；Windows 产物带 `.exe`。
 - 时区：应用不预定 `TZ`。为空时沿用运行环境时区（容器里没有 `/etc/localtime` 就是 UTC，Windows 跟随系统时区），非空时启动校验必须是合法 IANA 地名；日志与启动 / 停机时间戳都按运行环境时区输出。
 - 版本号：`vYYYY.MM.DD-x`（`x` = 当日第 x 次发版），取自 tag 名或手动输入；构建时以 `-X main.version` 注入，启动日志的 `version` 字段可见，本地直接构建是 `dev`。

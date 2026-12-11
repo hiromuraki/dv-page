@@ -53,17 +53,15 @@ RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # 第三阶段：运行
 # ==========================================
 # distroless static（Debian 13）：只含运行所需的 ca-certificates、tzdata 与 passwd，
-# 没有 shell、包管理器与调试工具；根文件系统只读时也能跑
+# 没有 shell、包管理器与调试工具；根文件系统只读时也能跑。
+# 镜像不声明 USER：运行身份（uid/gid）统一由编排层决定 —— k8s 用 securityContext
+# 的 runAsUser / runAsGroup，rootless Quadlet 由 podman 把容器内 root 映射成宿主非特权用户。
 FROM ${RUNTIME_IMAGE}
 
 WORKDIR /app
 
 # 运行时只有这一个二进制：前端产物已经 go:embed 进去，frontend/ 整个不进最终镜像
 COPY --from=builder /build/app.bin .
-
-# 应用不写文件，以 nobody（65534）运行即可；配合只读根文件系统与丢弃全部 capabilities 收口
-# 与需要挂数据卷的服务不同，这里不需要编排层指定属主，镜像自己声明非 root 更稳妥
-USER 65534:65534
 
 EXPOSE 8080
 

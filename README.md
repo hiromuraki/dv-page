@@ -92,4 +92,4 @@ cp dv-page.container ~/.config/containers/systemd/
 systemctl --user daemon-reload && systemctl --user start dv-page
 ```
 
-镜像以 `nobody` 运行、根文件系统只读；内存硬顶 64 MB，名额内实测峰值约 33 MB（压测口径见 [DESIGN.md](DESIGN.md)）。
+镜像不声明运行用户（身份由编排层指定）、根文件系统只读；内存硬顶 64 MB，名额内实测峰值约 33 MB（压测口径见 [DESIGN.md](DESIGN.md)）。
